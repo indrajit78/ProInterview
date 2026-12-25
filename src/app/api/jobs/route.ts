@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { cachedGenerate, parseJsonFromModel, promptCacheKey } from "@/utils/gemini";
-import { rateLimit } from "@/utils/rateLimit";
+import { distributedRateLimit as rateLimit } from "@/utils/rateLimit";
 import {
     extractResumeProfileHeuristic,
     searchMatchingJobs,
@@ -358,7 +358,7 @@ export async function POST(req: NextRequest) {
             );
         }
 
-        const rl = rateLimit(`jobs-match:${req.headers.get("x-forwarded-for") || "anon"}`, {
+        const rl = await rateLimit(`jobs-match:${req.headers.get("x-forwarded-for") || "anon"}`, {
             limit: 25,
             windowMs: 15 * 60 * 1000,
         });

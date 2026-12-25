@@ -1,3 +1,4 @@
+import { effectivePlan } from "@/utils/paymentSecurity";
 import { NextRequest, NextResponse } from "next/server";
 import { getVerifiedSession } from "@/utils/auth";
 import connectDB from "@/utils/db";
@@ -20,12 +21,12 @@ export async function GET(req: NextRequest) {
 
         await connectDB();
         const [user, blob] = await Promise.all([
-            User.findOne({ identifier: session.identifier }).select("subscriptionPlan").lean(),
+            User.findOne({ identifier: session.identifier }).select("subscriptionPlan subscriptionExpiresAt").lean(),
             ensurePrepProgress(session.identifier),
         ]);
 
         const plan =
-            (user as { subscriptionPlan?: string } | null)?.subscriptionPlan || "Free Tier";
+            effectivePlan(user);
         const limits = getPlanLimits(plan);
         const prep = ensurePrepProgressShape(blob.prepProgress as PrepProgressBlob | undefined);
 

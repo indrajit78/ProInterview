@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z, type ZodType } from "zod";
-import { rateLimit } from "@/utils/rateLimit";
+import { distributedRateLimit } from "@/utils/rateLimit";
 
 export const MAX_JSON_BODY_BYTES = 1_048_576; // 1 MiB
 
@@ -34,15 +34,15 @@ export function jsonRateLimited(retryAfterSec: number, action = "this action"): 
     );
 }
 
-export function enforceRateLimit(
+export async function enforceRateLimit(
     key: string,
     opts: { limit: number; windowMs?: number },
     action?: string
-): NextResponse | null {
+): Promise<NextResponse | null> {
     if (process.env.NODE_ENV === "development") {
         return null;
     }
-    const rl = rateLimit(key, opts);
+    const rl = await distributedRateLimit(key, opts);
     if (!rl.allowed) return jsonRateLimited(rl.retryAfterSec, action);
     return null;
 }

@@ -1,6 +1,7 @@
+import { effectivePlan } from "@/utils/paymentSecurity";
 import { NextRequest, NextResponse } from "next/server";
 import { getVerifiedSession } from "@/utils/auth";
-import { rateLimit } from "@/utils/rateLimit";
+import { distributedRateLimit as rateLimit } from "@/utils/rateLimit";
 import { sarvamTextToSpeech, getSarvamKey } from "@/utils/sarvam";
 import connectDB from "@/utils/db";
 import User from "@/models/User";
@@ -20,7 +21,7 @@ export async function POST(req: NextRequest) {
             );
         }
 
-        const rl = rateLimit(`sarvam-tts:${session.identifier}`, { limit: 60, windowMs: 15 * 60 * 1000 });
+        const rl = await rateLimit(`sarvam-tts:${session.identifier}`, { limit: 60, windowMs: 15 * 60 * 1000 });
         if (!rl.allowed) {
             return NextResponse.json(
                 { error: `Rate limited. Retry in ${rl.retryAfterSec}s.` },
@@ -31,8 +32,8 @@ export async function POST(req: NextRequest) {
         let userPlan = "Free Tier";
         try {
             await connectDB();
-            const user = await User.findOne({ identifier: session.identifier }).select("subscriptionPlan").lean();
-            userPlan = (user as { subscriptionPlan?: string } | null)?.subscriptionPlan || "Free Tier";
+            const user = await User.findOne({ identifier: session.identifier }).select("subscriptionPlan subscriptionExpiresAt").lean();
+            userPlan = effectivePlan(user);
         } catch (planErr) {
             console.warn("sarvam-tts: plan lookup skipped", planErr);
         }

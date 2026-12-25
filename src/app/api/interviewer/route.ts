@@ -1,3 +1,4 @@
+import { effectivePlan } from "@/utils/paymentSecurity";
 import { NextRequest, NextResponse } from "next/server";
 import { generateWithFallback } from "@/utils/gemini";
 import { companyBankPromptBlock, resolveCompanyBank } from "@/data/companyBanks";
@@ -31,14 +32,14 @@ export async function POST(req: NextRequest) {
         const forwarded = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
         const identifier = session?.identifier || `anon:${forwarded}`;
         const rlKey = session?.identifier || forwarded;
-        const blocked = enforceRateLimit(`interviewer:${rlKey}`, { limit: 40, windowMs: 15 * 60 * 1000 }, "interviews");
+        const blocked = await enforceRateLimit(`interviewer:${rlKey}`, { limit: 40, windowMs: 15 * 60 * 1000 }, "interviews");
         if (blocked) return blocked;
         let userPlan = "Free Tier";
         if (session) {
             try {
                 await connectDB();
-                const user = await User.findOne({ identifier: session.identifier }).select("subscriptionPlan").lean();
-                userPlan = (user as { subscriptionPlan?: string } | null)?.subscriptionPlan || "Free Tier";
+                const user = await User.findOne({ identifier: session.identifier }).select("subscriptionPlan subscriptionExpiresAt").lean();
+                userPlan = effectivePlan(user);
             } catch (planErr) {
                 console.warn("interviewer: plan lookup skipped", planErr);
             }
@@ -55,7 +56,8 @@ export async function POST(req: NextRequest) {
                 );
             }
         } catch (usageErr) {
-            console.warn("interviewer: usage check bypassed due to db connection error", usageErr);
+            console.warn("interviewer: usage check failed", usageErr);
+            return NextResponse.json({ error: "Usage service unavailable" }, { status: 503 });
         }
 
         const safeCompany = company || "the hiring organization";

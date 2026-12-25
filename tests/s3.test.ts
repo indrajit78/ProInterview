@@ -27,7 +27,7 @@ describe("s3 helpers", () => {
 
     it("buildObjectKey sanitizes user and filename", () => {
         const key = buildObjectKey("resumes", "user@mail.com", "My Resume (final).pdf");
-        expect(key).toMatch(/^resumes\/user_mail\.com\/\d+-My_Resume_final_\.pdf$/);
+        expect(key).toMatch(/^resumes\/v2-[a-f0-9]{64}\/[a-f0-9-]{36}-My_Resume_final_\.pdf$/);
     });
 
     it("publicObjectUrl uses regional S3 URL by default", () => {

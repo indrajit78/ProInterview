@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { cachedGenerate, parseJsonFromModel, promptCacheKey } from "@/utils/gemini";
-import { rateLimit } from "@/utils/rateLimit";
+import { distributedRateLimit as rateLimit } from "@/utils/rateLimit";
 import { getVerifiedSession } from "@/utils/auth";
 
 export async function POST(req: NextRequest) {
@@ -11,7 +11,7 @@ export async function POST(req: NextRequest) {
         }
 
         const { company, role, location, level, currentOffer } = await req.json();
-        const rl = rateLimit(`salary:${session.identifier}`, { limit: 20, windowMs: 15 * 60 * 1000 });
+        const rl = await rateLimit(`salary:${session.identifier}`, { limit: 20, windowMs: 15 * 60 * 1000 });
         if (!rl.allowed) {
             return NextResponse.json(
                 { error: `Rate limited. Retry in ${rl.retryAfterSec}s.` },

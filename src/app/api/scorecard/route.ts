@@ -125,7 +125,7 @@ export async function POST(req: NextRequest) {
 export async function GET(req: NextRequest) {
     try {
         const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "anon";
-        const blocked = enforceRateLimit(`scorecard-get:${ip}`, { limit: 60, windowMs: 15 * 60 * 1000 }, "scorecard lookups");
+        const blocked = await enforceRateLimit(`scorecard-get:${ip}`, { limit: 60, windowMs: 15 * 60 * 1000 }, "scorecard lookups");
         if (blocked) return blocked;
         const { searchParams } = new URL(req.url);
         const id = searchParams.get("id");

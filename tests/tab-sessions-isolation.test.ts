@@ -377,3 +377,5 @@ describe("ProInterview Independent User Sessions Per Browser Tab", () => {
     });
 });
 
+
+vi.mock("@/utils/sessionRegistry",()=>({ registerSession:vi.fn(), getActiveSessionAccountId:vi.fn(async()=>"account-fixture"), revokeSession:vi.fn(), revokeAccountSessions:vi.fn() }));

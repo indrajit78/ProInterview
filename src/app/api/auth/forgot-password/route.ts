@@ -5,8 +5,8 @@ import OrgAdmin from "@/models/OrgAdmin";
 import OrgEmployee from "@/models/OrgEmployee";
 import mongoose from "mongoose";
 import { sendVerificationEmail } from "@/utils/mailer";
-import { generateOtp, hashOtp, otpExpiry } from "@/utils/otp";
-import { rateLimit } from "@/utils/rateLimit";
+import { generateOtp, hashOtp, otpExpiry, validAccountType } from "@/utils/otp";
+import { distributedRateLimit as rateLimit } from "@/utils/rateLimit";
 import type { AccountType, OtpSendResponse } from "@/types/auth";
 
 function getModel(accountType: string): mongoose.Model<mongoose.Document> {
@@ -25,11 +25,11 @@ export async function POST(req: NextRequest) {
             accountType?: AccountType;
         };
 
-        if (!identifier) {
+        if (typeof identifier !== "string" || !identifier.trim() || identifier.length > 254 || !validAccountType(accountType)) {
             return NextResponse.json({ error: "Please enter your email or phone number." }, { status: 400 });
         }
 
-        const rl = rateLimit(`forgot:${identifier.toLowerCase()}`, { limit: 5, windowMs: 15 * 60 * 1000 });
+        const rl = await rateLimit(`forgot:${identifier.toLowerCase()}`, { limit: 5, windowMs: 15 * 60 * 1000 });
         if (!rl.allowed) {
             return NextResponse.json(
                 { error: `Too many recovery attempts. Try again in ${rl.retryAfterSec}s.` },
@@ -44,6 +44,7 @@ export async function POST(req: NextRequest) {
             type?: string;
             identifier: string;
             displayName: string;
+            otpPurpose?: string;
             otpCode?: string;
             otpExpires?: Date;
             save: () => Promise<unknown>;
@@ -51,12 +52,14 @@ export async function POST(req: NextRequest) {
 
         if (account && account.isVerified) {
             const generatedOtp = generateOtp();
+            account.otpPurpose = "forgot-password";
             account.otpCode = await hashOtp(generatedOtp);
             account.otpExpires = otpExpiry();
             await account.save();
 
             if (account.type === "email") {
-                await sendVerificationEmail(account.identifier, generatedOtp, account.displayName);
+                const sent = await sendVerificationEmail(account.identifier, generatedOtp, account.displayName);
+                if (!sent) await Model.updateOne({ identifier: account.identifier, otpCode: account.otpCode }, { $unset: { otpCode: "", otpExpires: "", otpPurpose: "" } });
             }
         }
 

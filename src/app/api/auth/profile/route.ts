@@ -22,12 +22,12 @@ function getModel(accountType: string): mongoose.Model<any> {
     }
 }
 
-async function verifyUserAccess(req: NextRequest, targetIdentifier: string): Promise<{ authorized: boolean; status: number; error: string }> {
+async function verifyUserAccess(req: NextRequest, targetIdentifier: string, targetRole: string): Promise<{ authorized: boolean; status: number; error: string }> {
     const session = await getVerifiedSession(req);
     if (!session) {
         return { authorized: false, status: 401, error: "Unauthorized access: Please sign in." };
     }
-    if (targetIdentifier.trim().toLowerCase() !== session.identifier.trim().toLowerCase()) {
+    if (typeof targetIdentifier !== "string" || targetIdentifier !== session.identifier || targetRole !== session.role) {
         return { authorized: false, status: 403, error: "Forbidden: Access denied." };
     }
     return { authorized: true, status: 200, error: "" };
@@ -80,7 +80,7 @@ export async function GET(req: NextRequest) {
             return NextResponse.json({ error: "User identifier is required." }, { status: 400 });
         }
 
-        const access = await verifyUserAccess(req, identifier);
+        const access = await verifyUserAccess(req, identifier, accountType);
         if (!access.authorized) {
             return NextResponse.json({ error: access.error }, { status: access.status });
         }
@@ -105,7 +105,7 @@ export async function GET(req: NextRequest) {
             if (isS3Configured()) {
                 const ping = await pingS3();
                 if (ping.ok) {
-                    const key = getS3ProfileKey(identifier);
+                    const key = getS3ProfileKey(String(account._id));
                     let s3Profile: any = {};
                     let keyUsed = key;
                     try {
@@ -113,7 +113,7 @@ export async function GET(req: NextRequest) {
                     } catch (err: any) {
                         if (err.name === "NoSuchKey" || err.$metadata?.httpStatusCode === 404) {
                             // Try legacy profile key
-                            const legacyKey = getLegacyS3ProfileKey(identifier);
+                            const legacyKey = getLegacyS3ProfileKey(String(account._id));
                             try {
                                 s3Profile = await getJSON<any>(legacyKey);
                                 // Migrate legacy to new key
@@ -205,7 +205,7 @@ export async function POST(req: NextRequest) {
             return NextResponse.json({ error: "User identifier is required." }, { status: 400 });
         }
 
-        const access = await verifyUserAccess(req, identifier);
+        const access = await verifyUserAccess(req, identifier, accountType);
         if (!access.authorized) {
             return NextResponse.json({ error: access.error }, { status: access.status });
         }
@@ -216,32 +216,12 @@ export async function POST(req: NextRequest) {
             return NextResponse.json({ error: "Account not found." }, { status: 404 });
         }
 
-        const session = await getVerifiedSession(req);
+        // A profile update can never grant or renew a paid entitlement.
         if (subscriptionPlan !== undefined && subscriptionPlan !== account.subscriptionPlan) {
-            if (!session || session.role !== "admin") {
-                return NextResponse.json({ error: "Cannot manually alter subscription plan." }, { status: 403 });
-            }
+            return NextResponse.json({ error: "Subscription changes require verified payment." }, { status: 403 });
         }
-
         if (displayName !== undefined) account.displayName = displayName;
-        if (subscriptionPlan !== undefined) {
-            account.subscriptionPlan = subscriptionPlan;
-            if (subscriptionPlan === "Free Tier") {
-                account.subscriptionStartedAt = null;
-                account.subscriptionExpiresAt = null;
-                account.billingCycle = null;
-            } else {
-                const now = new Date();
-                account.subscriptionStartedAt = now;
-                const expiresAt = new Date(now);
-                if (account.billingCycle === "yearly") {
-                    expiresAt.setFullYear(expiresAt.getFullYear() + 1);
-                } else {
-                    expiresAt.setDate(expiresAt.getDate() + 30);
-                }
-                account.subscriptionExpiresAt = expiresAt;
-            }
-        } else if (accountType === "user") {
+        if (accountType === "user") {
             const { checkAndDegradeSubscription } = await import("@/utils/subscription");
             await checkAndDegradeSubscription(account);
         }
@@ -254,10 +234,10 @@ export async function POST(req: NextRequest) {
             if (isS3Configured()) {
                 const ping = await pingS3();
                 if (ping.ok) {
-                    const key = getS3ProfileKey(identifier);
+                    const key = getS3ProfileKey(String(account._id));
                     let s3Profile: any = {};
                     let isLegacyPresent = false;
-                    const legacyKey = getLegacyS3ProfileKey(identifier);
+                    const legacyKey = getLegacyS3ProfileKey(String(account._id));
                     try {
                         s3Profile = await getJSON<any>(key);
                     } catch (err: any) {
@@ -374,7 +354,7 @@ export async function DELETE(req: NextRequest) {
         let identifier = searchParams.get("identifier") || "";
         let accountType = searchParams.get("accountType") || "user";
         let mode = searchParams.get("mode") || "account";
-        let password = searchParams.get("password") || "";
+        let password = "";
 
         try {
             const body = await req.json();
@@ -390,7 +370,7 @@ export async function DELETE(req: NextRequest) {
             return NextResponse.json({ error: "User identifier is required." }, { status: 400 });
         }
 
-        const access = await verifyUserAccess(req, identifier);
+        const access = await verifyUserAccess(req, identifier, accountType);
         if (!access.authorized) {
             return NextResponse.json({ error: access.error }, { status: access.status });
         }
@@ -411,7 +391,7 @@ export async function DELETE(req: NextRequest) {
             }
         }
 
-        await wipeUserOwnedData(identifier);
+        await wipeUserOwnedData(identifier, String(account._id));
 
         if (mode === "data_only") {
             return NextResponse.json({
@@ -421,6 +401,8 @@ export async function DELETE(req: NextRequest) {
         }
 
         await deleteAccountRecord(identifier, accountType);
+        const { revokeAccountSessions } = await import("@/utils/sessionRegistry");
+        await revokeAccountSessions(identifier, accountType as "user" | "admin" | "employee");
         return NextResponse.json({
             success: true,
             message: "Account and profile data deleted successfully from the database and S3."

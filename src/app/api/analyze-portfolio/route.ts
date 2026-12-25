@@ -1,7 +1,8 @@
+import { assertArchiveSize, readArchiveEntry } from "@/utils/zipSafety";
 import { NextRequest, NextResponse } from "next/server";
 import { generateWithFallback } from "@/utils/gemini";
 import JSZip from "jszip";
-import { isSafeUrl } from "@/utils/ssrf";
+import { isSafeUrl, safeFetchText } from "@/utils/ssrf";
 import { getVerifiedSession } from "@/utils/auth";
 import { fetchGithubPublicRepos } from "@/utils/interviewHelper";
 
@@ -28,12 +29,14 @@ async function extractTextFromFile(file: File): Promise<string> {
         try {
             const arrayBuffer = await file.arrayBuffer();
             const zip = await JSZip.loadAsync(arrayBuffer);
+            assertArchiveSize(zip);
             let extracted = "";
             for (const relativePath in zip.files) {
+                if (extracted.length > 100_000) break;
                 const zipEntry = zip.files[relativePath];
                 if (zipEntry.dir || relativePath.includes("node_modules") || relativePath.includes(".git") || relativePath.match(/\.(png|jpg|jpeg|gif|ico|pdf|zip|tar|gz|mp4|mp3|exe|dll)$/i)) continue;
 
-                const content = await zipEntry.async("string");
+                const content = await readArchiveEntry(zipEntry, 200_000);
                 extracted += `--- [File in ZIP: ${relativePath}] ---\n${content.substring(0, 3000)}\n`;
             }
             return extracted;
@@ -61,7 +64,7 @@ async function fetchUrlText(url: string) {
 
         const controller = new AbortController();
         const timeout = setTimeout(() => controller.abort(), 1500);
-        const res = await fetch(url, { signal: controller.signal });
+        const res = await safeFetchText(url, { signal: controller.signal });
         clearTimeout(timeout);
         const html = await res.text();
         const cleanText = html.replace(/<style[^>]*>[\s\S]*?<\/style>/gi, '')

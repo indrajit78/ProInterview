@@ -3,7 +3,7 @@ import Razorpay from "razorpay";
 import connectDB from "@/utils/db";
 import CoachBooking from "@/models/CoachBooking";
 import { getVerifiedSession } from "@/utils/auth";
-import { rateLimit } from "@/utils/rateLimit";
+import { distributedRateLimit as rateLimit } from "@/utils/rateLimit";
 import { restoreSlotInventory } from "@/utils/coachCatalog";
 import { pushNotification } from "@/utils/usageMeter";
 import { sendCoachEmail, coachCancellationEmailHtml } from "@/utils/mailer";
@@ -38,7 +38,7 @@ async function cancelOwnBooking(req: NextRequest): Promise<NextResponse> {
         return NextResponse.json({ error: "Unauthorized access: Please sign in." }, { status: 401 });
     }
 
-    const rl = rateLimit(`coach-cancel:${session.identifier}`, { limit: 20, windowMs: 15 * 60 * 1000 });
+    const rl = await rateLimit(`coach-cancel:${session.identifier}`, { limit: 20, windowMs: 15 * 60 * 1000 });
     if (!rl.allowed) {
         return NextResponse.json(
             { error: `Rate limited. Retry in ${rl.retryAfterSec}s.` },
@@ -73,6 +73,7 @@ async function cancelOwnBooking(req: NextRequest): Promise<NextResponse> {
     let refundId: string | undefined;
     const keyId = process.env.RAZORPAY_KEY_ID;
     const keySecret = process.env.RAZORPAY_KEY_SECRET;
+    if (booking.razorpayPaymentId && (!keyId || !keySecret)) return NextResponse.json({error:"Refund service unavailable"},{status:503});
     if (booking.razorpayPaymentId && keyId && keySecret) {
         try {
             const razorpay = new Razorpay({ key_id: keyId, key_secret: keySecret });
@@ -84,7 +85,8 @@ async function cancelOwnBooking(req: NextRequest): Promise<NextResponse> {
             console.log(`Refund initiated for coach booking ${bookingId}: ${refund.id}`);
         } catch (refundErr) {
             // Non-fatal: the booking still gets cancelled even if the refund call fails; refundId stays unset.
-            console.warn("Coach booking refund stub failed", refundErr);
+            console.warn("Coach booking refund failed", refundErr);
+            return NextResponse.json({error:"Refund could not be confirmed; booking not cancelled"},{status:502});
         }
     }
 
@@ -93,7 +95,7 @@ async function cancelOwnBooking(req: NextRequest): Promise<NextResponse> {
     if (refundId) booking.refundId = refundId;
     await booking.save();
 
-    await restoreSlotInventory(booking.coachId, booking.slot);
+    if (booking.razorpayPaymentId || booking.amountPaise === 0) await restoreSlotInventory(booking.coachId, booking.slot);
 
     await pushNotification({
         userIdentifier: session.identifier,

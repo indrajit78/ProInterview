@@ -1,3 +1,5 @@
+import { confirmCoachPayment } from "@/utils/coachPayment";
+import { effectivePlan, paymentSignatureValid } from "@/utils/paymentSecurity";
 import { NextRequest, NextResponse } from "next/server";
 import crypto from "crypto";
 import Razorpay from "razorpay";
@@ -5,7 +7,7 @@ import connectDB from "@/utils/db";
 import CoachBooking from "@/models/CoachBooking";
 import User from "@/models/User";
 import { getVerifiedSession } from "@/utils/auth";
-import { rateLimit } from "@/utils/rateLimit";
+import { distributedRateLimit as rateLimit } from "@/utils/rateLimit";
 import { buildMeetLink } from "@/data/coaches";
 import { decrementSlotInventory, resolveCoach, resolveCoaches, type ResolvedCoach } from "@/utils/coachCatalog";
 import { checkAndIncrementUsage, pushNotification } from "@/utils/usageMeter";
@@ -69,7 +71,7 @@ export async function POST(req: NextRequest) {
             return NextResponse.json({ error: "Unauthorized access: Please sign in." }, { status: 401 });
         }
 
-        const rl = rateLimit(`coach-book:${session.identifier}`, { limit: 20, windowMs: 15 * 60 * 1000 });
+        const rl = await rateLimit(`coach-book:${session.identifier}`, { limit: 20, windowMs: 15 * 60 * 1000 });
         if (!rl.allowed) {
             return NextResponse.json(
                 { error: `Rate limited. Retry in ${rl.retryAfterSec}s.` },
@@ -83,7 +85,7 @@ export async function POST(req: NextRequest) {
         const slot = typeof body.slot === "string" && body.slot ? body.slot : coach.slots[0];
         const mode = body.mode === "create_order" ? "create_order" : body.mode === "confirm" ? "confirm" : "book";
 
-        const bookingId = `cb_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+        const bookingId = "cb_"+crypto.randomUUID();
         const meetLink = buildMeetLink(bookingId);
         const amountPaise = coach.rateInr * 100;
         const keyId = process.env.RAZORPAY_KEY_ID;
@@ -93,12 +95,14 @@ export async function POST(req: NextRequest) {
         let userPlan = "Free Tier";
         try {
             await connectDB();
-            const user = await User.findOne({ identifier: session.identifier }).select("subscriptionPlan").lean();
-            userPlan = (user as { subscriptionPlan?: string } | null)?.subscriptionPlan || "Free Tier";
+            const user = await User.findOne({ identifier: session.identifier }).select("subscriptionPlan subscriptionExpiresAt").lean();
+            userPlan = effectivePlan(user);
         } catch (planErr) {
             console.warn("coach booking: plan lookup skipped", planErr);
         }
 
+        if (!paymentsConfigured && process.env.NODE_ENV === "production" && process.env.ALLOW_FREE_COACH_BOOKINGS !== "true") return NextResponse.json({error:"Coach payments are unavailable"},{status:503});
+        if (mode !== "confirm" && !coach.slots.includes(slot)) return NextResponse.json({error:"Invalid or unavailable slot"},{status:400});
         if (mode === "create_order") {
             if (!paymentsConfigured) {
                 return NextResponse.json({
@@ -140,7 +144,7 @@ export async function POST(req: NextRequest) {
                     status: "pending",
                 });
             } catch (dbErr) {
-                console.warn("CoachBooking persist skipped", dbErr);
+                throw dbErr;
             }
 
             return NextResponse.json({
@@ -153,7 +157,6 @@ export async function POST(req: NextRequest) {
                 keyId: process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID || keyId,
                 coach: coach.name,
                 slot,
-                meetLink,
             });
         }
 
@@ -165,61 +168,17 @@ export async function POST(req: NextRequest) {
                 razorpay_signature,
             } = body;
 
-            if (paymentsConfigured && razorpay_payment_id && razorpay_order_id && razorpay_signature) {
-                const expected = crypto
-                    .createHmac("sha256", keySecret!)
-                    .update(`${razorpay_order_id}|${razorpay_payment_id}`)
-                    .digest("hex");
-                if (expected !== razorpay_signature) {
-                    return NextResponse.json({ error: "Invalid payment signature." }, { status: 400 });
-                }
-
-                // Paid bookings are not gated by the free-tier usage meter — the user is already paying.
-                let meet = meetLink;
-                let finalId = existingId || bookingId;
-                let finalSlot = slot;
-                let calendarLink = "";
-                try {
-                    await connectDB();
-                    await decrementSlotInventory(coach.id, slot);
-                    calendarLink = buildCalendarLink(coach, slot, meetLink);
-                    const updated = await CoachBooking.findOneAndUpdate(
-                        { razorpayOrderId: razorpay_order_id },
-                        {
-                            status: "confirmed",
-                            razorpayPaymentId: razorpay_payment_id,
-                            googleCalendarLink: calendarLink,
-                        },
-                        { returnDocument: 'after' }
-                    );
-                    if (updated) {
-                        meet = updated.meetLink;
-                        finalId = updated.bookingId;
-                        finalSlot = updated.slot;
-                    }
-                    await notifyBookingConfirmed({
-                        userIdentifier: session.identifier,
-                        coachName: coach.name,
-                        slot: finalSlot,
-                        meetLink: meet,
-                        calendarLink,
-                    });
-                } catch (dbErr) {
-                    console.warn("CoachBooking confirm persist skipped", dbErr);
-                }
-
-                return NextResponse.json({
-                    success: true,
-                    paid: true,
-                    bookingId: finalId,
-                    coach: coach.name,
-                    slot: finalSlot,
-                    meetLink: meet,
-                    googleCalendarLink: calendarLink || undefined,
-                    message: `Booked ${coach.name} at ${finalSlot}. Join the video room at session time.`,
-                });
+            if (paymentsConfigured) {
+                if (typeof existingId !== "string" || typeof razorpay_payment_id !== "string" || typeof razorpay_order_id !== "string" || !paymentSignatureValid(razorpay_order_id,razorpay_payment_id,razorpay_signature,keySecret!)) return NextResponse.json({error:"Verified payment required"},{status:400});
+                const razorpay=new Razorpay({key_id:keyId!,key_secret:keySecret!});
+                const payment=await razorpay.payments.fetch(razorpay_payment_id);
+                const confirmed=await confirmCoachPayment(payment,{identifier:session.identifier,bookingId:existingId});
+                if(!confirmed)return NextResponse.json({error:"Booking or captured payment not found"},{status:400});
+                const b=confirmed.booking;
+                if(confirmed.newlyConfirmed) await notifyBookingConfirmed({userIdentifier:session.identifier,coachName:b.coachName,slot:b.slot,meetLink:b.meetLink,calendarLink:b.googleCalendarLink || ""});
+                return NextResponse.json({success:true,paid:true,bookingId:b.bookingId,coach:b.coachName,slot:b.slot,meetLink:b.meetLink,googleCalendarLink:b.googleCalendarLink,message:"Booking confirmed"});
             }
-
+            if (!coach.slots.includes(slot)) return NextResponse.json({error:"Invalid or unavailable slot"},{status:400});
             // Free / demo confirm when Razorpay is not configured — gated by the monthly coach usage meter.
             const usage = await checkAndIncrementUsage(session.identifier, "coach", userPlan);
             if (!usage.allowed) {
@@ -232,12 +191,12 @@ export async function POST(req: NextRequest) {
                 );
             }
 
-            const freeId = existingId || bookingId;
+            const freeId = bookingId;
             const freeMeet = buildMeetLink(freeId);
             const calendarLink = buildCalendarLink(coach, slot, freeMeet);
             try {
                 await connectDB();
-                await decrementSlotInventory(coach.id, slot);
+                if (!await decrementSlotInventory(coach.id, slot)) return NextResponse.json({error:"Slot unavailable"},{status:409});
                 await CoachBooking.create({
                     bookingId: freeId,
                     userIdentifier: session.identifier,
@@ -258,7 +217,7 @@ export async function POST(req: NextRequest) {
                     calendarLink,
                 });
             } catch (dbErr) {
-                console.warn("CoachBooking free persist skipped", dbErr);
+                throw dbErr;
             }
 
             return NextResponse.json({
@@ -276,6 +235,7 @@ export async function POST(req: NextRequest) {
             });
         }
 
+        if (paymentsConfigured) return NextResponse.json({error:"Create a payment order first"},{status:400});
         // Default book = free confirm path (backward compatible)
         let calendarLink = "";
         if (!paymentsConfigured) {
@@ -294,7 +254,7 @@ export async function POST(req: NextRequest) {
 
         try {
             await connectDB();
-            if (!paymentsConfigured) await decrementSlotInventory(coach.id, slot);
+            if (!paymentsConfigured) if (!await decrementSlotInventory(coach.id, slot)) return NextResponse.json({error:"Slot unavailable"},{status:409});
             await CoachBooking.create({
                 bookingId,
                 userIdentifier: session.identifier,
@@ -317,7 +277,7 @@ export async function POST(req: NextRequest) {
                 });
             }
         } catch (dbErr) {
-            console.warn("CoachBooking book persist skipped", dbErr);
+            throw dbErr;
         }
 
         return NextResponse.json({
@@ -336,7 +296,7 @@ export async function POST(req: NextRequest) {
         });
     } catch (error: unknown) {
         console.error("coaches", error);
-        const message = error instanceof Error ? error.message : "Internal error";
+        const message = "Unable to complete booking";
         return NextResponse.json({ error: message }, { status: 500 });
     }
 }

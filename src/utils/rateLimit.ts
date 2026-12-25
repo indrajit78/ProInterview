@@ -144,7 +144,7 @@ export async function rateLimitWithTier(
         return { allowed: true, retryAfterSec: 0 };
     }
 
-    return applySlidingWindow(key, tierConfig.limit, tierConfig.windowMs);
+    return distributedRateLimit(key, {limit:tierConfig.limit,windowMs:tierConfig.windowMs});
 }
 
 /** Invalidate the cached tier configs (e.g. after admin update). */
@@ -158,4 +158,21 @@ export function clearRateLimits() {
     buckets.clear();
     cacheTimestamp = 0;
     cachedTierConfigs = {};
+}
+
+/** Atomic shared-window limit across server processes. Production fails closed. */
+export async function distributedRateLimit(key: string, {limit=10,windowMs=15*60*1000,isEnabled=true}: {limit?:number;windowMs?:number;isEnabled?:boolean} = {}) {
+    if (!isEnabled) return {allowed:true,retryAfterSec:0};
+    if (process.env.NODE_ENV !== "production") return rateLimit(key,{limit,windowMs});
+    const now=Date.now(), end=(Math.floor(now/windowMs)+1)*windowMs;
+    const retryAfterSec=Math.max(1,Math.ceil((end-now)/1000));
+    try {
+        const [{default:connectDB},{default:Bucket},{createHash}] = await Promise.all([import("@/utils/db"),import("@/models/RateLimitBucket"),import("node:crypto")]);
+        await connectDB();
+        const _id=createHash("sha256").update(JSON.stringify([key,windowMs,end])).digest("hex");
+        const bucket=await Bucket.findOneAndUpdate({_id},{$inc:{count:1},$setOnInsert:{expiresAt:new Date(end)}},{upsert:true,returnDocument:"after",setDefaultsOnInsert:false});
+        return {allowed:!!bucket && bucket.count<=limit,retryAfterSec};
+    } catch {
+        return {allowed:false,retryAfterSec};
+    }
 }

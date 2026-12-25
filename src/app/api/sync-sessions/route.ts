@@ -171,7 +171,7 @@ export async function GET(req: NextRequest) {
         await connectDB();
         
         // Execute background auto-cleanup for expired sessions (> 30 days)
-        void runProgressAutoCleanup(session.identifier);
+        void runProgressAutoCleanup(session.identifier, undefined, session.accountId);
 
         let data: any = null;
         let prepPacks: any[] = [];
@@ -180,8 +180,8 @@ export async function GET(req: NextRequest) {
         if (isS3Configured()) {
             const ping = await pingS3();
             if (ping.ok) {
-                const sessionsKey = getS3SessionsKey(session.identifier);
-                const prepPacksKey = getS3PrepPacksKey(session.identifier);
+                const sessionsKey = getS3SessionsKey(session.accountId);
+                const prepPacksKey = getS3PrepPacksKey(session.accountId);
                 
                 // Fetch Prep Packs
                 let s3Packs: any[] = [];
@@ -204,7 +204,7 @@ export async function GET(req: NextRequest) {
                         throw err;
                     }
                 }
-                s3Data = await migrateLegacyS3Sessions(session.identifier, sessionsKey, s3Data);
+                s3Data = await migrateLegacyS3Sessions(session.accountId, sessionsKey, s3Data);
                 data = await migrateMongoSessionsToS3(session.identifier, sessionsKey, s3Data);
             }
         }
@@ -265,8 +265,8 @@ export async function POST(req: NextRequest) {
         if (isS3Configured()) {
             const ping = await pingS3();
             if (ping.ok) {
-                const sessionsKey = getS3SessionsKey(session.identifier);
-                const prepPacksKey = getS3PrepPacksKey(session.identifier);
+                const sessionsKey = getS3SessionsKey(session.accountId);
+                const prepPacksKey = getS3PrepPacksKey(session.accountId);
                 
                 // Fetch Prep Packs & Self-heal if needed
                 let s3Packs: any[] = [];
@@ -303,7 +303,7 @@ export async function POST(req: NextRequest) {
                         throw err;
                     }
                 }
-                s3Data = await migrateLegacyS3Sessions(session.identifier, sessionsKey, s3Data);
+                s3Data = await migrateLegacyS3Sessions(session.accountId, sessionsKey, s3Data);
                 s3Data = await migrateMongoSessionsToS3(session.identifier, sessionsKey, s3Data);
                 const mergedSessions = mergeByTimestamp(s3Data.sessions || [], incomingSessions);
                 const mergedDrills = incomingDrills.length > 0 ? mergeById(s3Data.spacedDrills || [], incomingDrills) : s3Data.spacedDrills || [];
@@ -392,7 +392,7 @@ export async function DELETE(req: NextRequest) {
             if (isS3Configured()) {
                 // Delete session from S3 session data
                 try {
-                    const sessionsKey = getS3SessionsKey(session.identifier);
+                    const sessionsKey = getS3SessionsKey(session.accountId);
                     const s3Data = await getJSON<any>(sessionsKey).catch(() => null);
                     if (s3Data && Array.isArray(s3Data.sessions)) {
                         s3Data.sessions = s3Data.sessions.filter((s: any) => {
@@ -411,7 +411,7 @@ export async function DELETE(req: NextRequest) {
                 // Cascade delete Film Room S3 object
                 if (targetTs) {
                     try {
-                        const filmKey = getS3FilmRoomKey(session.identifier, targetTs);
+                        const filmKey = getS3FilmRoomKey(session.accountId, targetTs);
                         await deleteObject(filmKey);
                     } catch (err) {
                         console.error("Failed to cascade delete Film Room S3 object:", err);
@@ -441,11 +441,11 @@ export async function DELETE(req: NextRequest) {
                     for (const s of blob.sessions || []) {
                         const sess = s as any;
                         if (sess?.timestamp) {
-                            deleteObject(getS3FilmRoomKey(session.identifier, sess.timestamp)).catch(() => {});
+                            deleteObject(getS3FilmRoomKey(session.accountId, sess.timestamp)).catch(() => {});
                         }
                     }
                     try {
-                        const sessionsKey = getS3SessionsKey(session.identifier);
+                        const sessionsKey = getS3SessionsKey(session.accountId);
                         await uploadJSON(sessionsKey, { sessions: [], prepPacks: [], spacedDrills: [] });
                     } catch { /* ignore */ }
                 }

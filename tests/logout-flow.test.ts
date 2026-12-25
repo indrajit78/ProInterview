@@ -78,11 +78,13 @@ describe("Logout Flow & Session Invalidation", () => {
         });
 
         it("preserves the domain cookie during tab-scoped logout IF the cookie belongs to a different user", async () => {
+            const ownToken = createToken({ identifier: "user1@prointerview.ai", role: "user", isOrganization: false });
             const tokenOtherUser = createToken({ identifier: "otheruser@prointerview.ai", role: "user", isOrganization: false });
             const req = new NextRequest("http://localhost:3000/api/auth/logout", {
                 method: "POST",
                 headers: {
                     "Content-Type": "application/json",
+                    authorization: `Bearer ${ownToken}`,
                     cookie: `session=${tokenOtherUser}; userLoggedIn=true`,
                 },
                 body: JSON.stringify({ identifier: "myuser@prointerview.ai", global: false, tabOnly: true }),
@@ -230,3 +232,5 @@ describe("Logout Flow & Session Invalidation", () => {
     });
 });
 
+
+vi.mock("@/utils/sessionRegistry",()=>({ registerSession:vi.fn(), getActiveSessionAccountId:vi.fn(async()=>"account-fixture"), revokeSession:vi.fn(), revokeAccountSessions:vi.fn() }));

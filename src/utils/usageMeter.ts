@@ -60,7 +60,7 @@ export function ensurePrepProgressShape(
 }
 
 export function getPlanLimits(plan = "Free Tier") {
-    const isPro = /pro|elite|enterprise/i.test(plan);
+    const isPro = ["Pro Plan", "Elite Plan", "Enterprise Plan"].includes(plan);
     return {
         gemini: isPro ? PRO_GEMINI_MONTHLY : FREE_GEMINI_MONTHLY,
         sarvam: isPro ? PRO_SARVAM_MONTHLY : FREE_SARVAM_MONTHLY,
@@ -85,44 +85,24 @@ export function mergePrepProgress(
                 : a.atsMatchPercent ?? b.atsMatchPercent,
         atsLastAt: Math.max(a.atsLastAt || 0, b.atsLastAt || 0) || undefined,
         domainPackId: b.domainPackId || a.domainPackId,
-        referralCredits: Math.max(a.referralCredits || 0, b.referralCredits || 0),
-        usage: {
-            geminiCalls: Math.max(a.usage?.geminiCalls || 0, b.usage?.geminiCalls || 0),
-            sarvamCalls: Math.max(a.usage?.sarvamCalls || 0, b.usage?.sarvamCalls || 0),
-            coachBookings: Math.max(a.usage?.coachBookings || 0, b.usage?.coachBookings || 0),
-            periodStart: Math.min(
-                a.usage?.periodStart || monthStart(),
-                b.usage?.periodStart || monthStart()
-            ),
-        },
+        referralCredits: a.referralCredits,
+        usage: a.usage,
     };
 }
 
 export async function ensurePrepProgress(identifier: string) {
     await connectDB();
-    let blob = await CloudSession.findOne({ identifier });
-    if (!blob) {
-        blob = await CloudSession.create({
-            identifier,
-            sessions: [],
-            prepPacks: [],
-            spacedDrills: [],
-            prepProgress: emptyPrepProgress(),
-        });
-    }
-    if (!blob.prepProgress) {
-        blob.prepProgress = emptyPrepProgress();
-        await blob.save();
-    }
-    const usage = blob.prepProgress.usage;
-    if (usage && usage.periodStart < monthStart()) {
-        usage.geminiCalls = 0;
-        usage.sarvamCalls = 0;
-        usage.coachBookings = 0;
-        usage.periodStart = monthStart();
-        blob.markModified("prepProgress");
-        await blob.save();
-    }
+    await CloudSession.updateOne({ identifier }, {
+        $setOnInsert: { identifier, sessions: [], prepPacks: [], spacedDrills: [], prepProgress: emptyPrepProgress() },
+    }, { upsert: true, setDefaultsOnInsert: false });
+    await CloudSession.updateOne({ identifier, prepProgress: { $exists: false } }, { $set: { prepProgress: emptyPrepProgress() } });
+    const period = monthStart();
+    await CloudSession.updateOne({ identifier, $or: [
+        { "prepProgress.usage.periodStart": { $lt: period } },
+        { "prepProgress.usage.periodStart": { $exists: false } },
+    ] }, { $set: { "prepProgress.usage": { ...emptyPrepProgress().usage, periodStart: period } } });
+    const blob = await CloudSession.findOne({ identifier });
+    if (!blob) throw new Error("Usage record unavailable");
     return blob;
 }
 
@@ -147,6 +127,7 @@ export async function checkAndIncrementUsage(
         {
             identifier,
             [usagePath]: { $lt: limit },
+            "prepProgress.usage.periodStart": { $gte: monthStart() },
         },
         { $inc: { [usagePath]: 1 } },
         { returnDocument: 'after' }
@@ -155,22 +136,6 @@ export async function checkAndIncrementUsage(
     if (updated) {
         const used = Number(updated.prepProgress?.usage?.[key] || 0);
         return { allowed: true, remaining: Math.max(0, limit - used), limit };
-    }
-
-    const blob = await CloudSession.findOne({ identifier });
-    const used = Number(blob?.prepProgress?.usage?.[key] || 0);
-    if (used < limit && blob) {
-        const usage = blob.prepProgress.usage || {
-            geminiCalls: 0,
-            sarvamCalls: 0,
-            coachBookings: 0,
-            periodStart: monthStart(),
-        };
-        usage[key] = used + 1;
-        blob.prepProgress.usage = usage;
-        blob.markModified("prepProgress");
-        await blob.save();
-        return { allowed: true, remaining: limit - used - 1, limit };
     }
 
     const nextMonth = new Date();
@@ -185,11 +150,9 @@ export async function checkAndIncrementUsage(
 }
 
 export async function addReferralCredits(identifier: string, amount: number) {
-    const blob = await ensurePrepProgress(identifier);
-    blob.prepProgress.referralCredits = (blob.prepProgress.referralCredits || 0) + amount;
-    blob.markModified("prepProgress");
-    await blob.save();
-    return blob.prepProgress.referralCredits || 0;
+    await ensurePrepProgress(identifier);
+    const updated = await CloudSession.findOneAndUpdate({ identifier }, { $inc: { "prepProgress.referralCredits": amount } }, { returnDocument: "after" });
+    return updated?.prepProgress?.referralCredits || 0;
 }
 
 export async function pushNotification(input: {

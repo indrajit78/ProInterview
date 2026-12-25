@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getVerifiedSession } from "@/utils/auth";
-import { isSafeUrl } from "@/utils/ssrf";
+import { isSafeUrl, safeFetchText } from "@/utils/ssrf";
 import { generateWithFallback, parseJsonFromModel } from "@/utils/gemini";
 import {
     decodeHtmlEntities,
@@ -153,8 +153,7 @@ export async function POST(req: NextRequest) {
             const controller = new AbortController();
             const timeoutId = setTimeout(() => controller.abort(), 12000);
 
-            const res = await fetch(rawUrl, {
-                method: "GET",
+            const res = await safeFetchText(rawUrl, {
                 headers: {
                     "User-Agent":
                         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36",
@@ -163,7 +162,6 @@ export async function POST(req: NextRequest) {
                     "Cache-Control": "no-cache",
                     Pragma: "no-cache",
                 },
-                redirect: "follow",
                 signal: controller.signal,
             });
 

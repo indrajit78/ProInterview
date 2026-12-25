@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import mongoose from "mongoose";
 import { getVerifiedSession } from "@/utils/auth";
-import { rateLimit } from "@/utils/rateLimit";
+import { distributedRateLimit as rateLimit } from "@/utils/rateLimit";
 import connectDB from "@/utils/db";
 import Todo, { type TodoPriority } from "@/models/Todo";
 
@@ -34,7 +34,7 @@ export async function GET(req: NextRequest) {
             return NextResponse.json({ error: "Unauthorized: Please sign in." }, { status: 401 });
         }
 
-        const rl = rateLimit(`todos-get:${session.identifier}`, { limit: 120, windowMs: 60 * 1000 });
+        const rl = await rateLimit(`todos-get:${session.identifier}`, { limit: 120, windowMs: 60 * 1000 });
         if (!rl.allowed) {
             return NextResponse.json({ error: "Rate limit exceeded. Please slow down." }, { status: 429 });
         }
@@ -91,7 +91,7 @@ export async function POST(req: NextRequest) {
             return NextResponse.json({ error: "Unauthorized: Please sign in." }, { status: 401 });
         }
 
-        const rl = rateLimit(`todos-post:${session.identifier}`, { limit: 60, windowMs: 60 * 1000 });
+        const rl = await rateLimit(`todos-post:${session.identifier}`, { limit: 60, windowMs: 60 * 1000 });
         if (!rl.allowed) {
             return NextResponse.json({ error: "Rate limit exceeded. Please slow down." }, { status: 429 });
         }
@@ -152,7 +152,7 @@ export async function PATCH(req: NextRequest) {
             return NextResponse.json({ error: "Unauthorized: Please sign in." }, { status: 401 });
         }
 
-        const rl = rateLimit(`todos-patch:${session.identifier}`, { limit: 60, windowMs: 60 * 1000 });
+        const rl = await rateLimit(`todos-patch:${session.identifier}`, { limit: 60, windowMs: 60 * 1000 });
         if (!rl.allowed) {
             return NextResponse.json({ error: "Rate limit exceeded. Please slow down." }, { status: 429 });
         }
@@ -216,7 +216,7 @@ export async function DELETE(req: NextRequest) {
             return NextResponse.json({ error: "Unauthorized: Please sign in." }, { status: 401 });
         }
 
-        const rl = rateLimit(`todos-delete:${session.identifier}`, { limit: 60, windowMs: 60 * 1000 });
+        const rl = await rateLimit(`todos-delete:${session.identifier}`, { limit: 60, windowMs: 60 * 1000 });
         if (!rl.allowed) {
             return NextResponse.json({ error: "Rate limit exceeded. Please slow down." }, { status: 429 });
         }

@@ -45,6 +45,7 @@ export async function POST(req: NextRequest) {
             type: "email",
             isVerified: false,
             subscriptionPlan: "Enterprise Tier",
+            otpPurpose: "register",
             otpCode: hashedOtp,
             otpExpires: otpExpiry(ADMIN_OTP_TTL_MS)
         });

@@ -1,3 +1,4 @@
+import { ownerStorageSegment } from "@/utils/storageKeys";
 import { NextRequest, NextResponse } from "next/server";
 import { getVerifiedSession } from "@/utils/auth";
 import connectDB from "@/utils/db";
@@ -5,7 +6,7 @@ import JobApplication from "@/models/JobApplication";
 import { isS3Configured, getJSON, uploadJSON, pingS3 } from "@/utils/s3";
 
 function getS3ApplicationsKey(userIdentifier: string): string {
-    const safeUser = userIdentifier.replace(/[^a-zA-Z0-9._-]+/g, "_").slice(0, 80);
+    const safeUser = ownerStorageSegment(userIdentifier);
     return `job_applications/${safeUser}/tracked_jobs.json`;
 }
 
@@ -62,7 +63,7 @@ export async function GET(req: NextRequest) {
         if (isS3Configured()) {
             const ping = await pingS3();
             if (ping.ok) {
-                const key = getS3ApplicationsKey(session.identifier);
+                const key = getS3ApplicationsKey(session.accountId);
                 let s3List: any[] = [];
                 try {
                     s3List = await getJSON<any[]>(key);
@@ -119,7 +120,7 @@ export async function POST(req: NextRequest) {
         if (isS3Configured()) {
             const ping = await pingS3();
             if (ping.ok) {
-                const key = getS3ApplicationsKey(session.identifier);
+                const key = getS3ApplicationsKey(session.accountId);
                 let list: any[] = [];
                 try {
                     list = await getJSON<any[]>(key);
@@ -187,7 +188,7 @@ export async function DELETE(req: NextRequest) {
         if (isS3Configured()) {
             const ping = await pingS3();
             if (ping.ok) {
-                const key = getS3ApplicationsKey(session.identifier);
+                const key = getS3ApplicationsKey(session.accountId);
                 let list: any[] = [];
                 try {
                     list = await getJSON<any[]>(key);

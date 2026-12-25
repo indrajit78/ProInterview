@@ -1,3 +1,4 @@
+import { ownerStorageSegment } from "@/utils/storageKeys";
 import { NextRequest, NextResponse } from "next/server";
 import { getVerifiedSession } from "@/utils/auth";
 import { isS3Configured, getJSON, uploadJSON, pingS3 } from "@/utils/s3";
@@ -7,7 +8,7 @@ import { SavedResumeModel } from "@/models/SavedResume";
 export const dynamic = "force-dynamic";
 
 function getS3ResumesKey(userIdentifier: string): string {
-    const safeUser = userIdentifier.replace(/[^a-zA-Z0-9._-]+/g, "_").slice(0, 80);
+    const safeUser = ownerStorageSegment(userIdentifier);
     return `resume_builder_resumes/${safeUser}/saved_resumes.json`;
 }
 
@@ -22,7 +23,7 @@ export async function GET(req: NextRequest) {
         if (isS3Configured()) {
             const ping = await pingS3();
             if (ping.ok) {
-                const key = getS3ResumesKey(session.identifier);
+                const key = getS3ResumesKey(session.accountId);
                 try {
                     const data = await getJSON<any[]>(key);
                     return NextResponse.json(data);
@@ -66,7 +67,7 @@ export async function POST(req: NextRequest) {
             const ping = await pingS3();
             if (ping.ok) {
                 try {
-                    const key = getS3ResumesKey(session.identifier);
+                    const key = getS3ResumesKey(session.accountId);
                     await uploadJSON(key, resumes);
                     savedToS3 = true;
                 } catch (err) {

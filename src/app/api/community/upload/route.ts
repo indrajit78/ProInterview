@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getVerifiedSession } from "@/utils/auth";
-import { rateLimit } from "@/utils/rateLimit";
+import { distributedRateLimit as rateLimit } from "@/utils/rateLimit";
 import {
     isS3Configured,
     uploadBuffer,
@@ -16,7 +16,7 @@ export async function POST(req: NextRequest) {
             return NextResponse.json({ error: "Unauthorized access: Please sign in." }, { status: 401 });
         }
 
-        const rl = rateLimit(`community-upload:${session.identifier}`, { limit: 20, windowMs: 5 * 60 * 1000 });
+        const rl = await rateLimit(`community-upload:${session.identifier}`, { limit: 20, windowMs: 5 * 60 * 1000 });
         if (!rl.allowed) {
             return NextResponse.json(
                 { error: `Too many uploads. Retry in ${rl.retryAfterSec}s.` },

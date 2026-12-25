@@ -20,7 +20,7 @@ import {
     memDeleteMessages,
     memPruneExpiredAttachments,
 } from "@/utils/communityStore";
-import { rateLimit } from "@/utils/rateLimit";
+import { distributedRateLimit as rateLimit } from "@/utils/rateLimit";
 import User from "@/models/User";
 import {
     isS3Configured,
@@ -346,7 +346,7 @@ export async function POST(req: NextRequest) {
             return NextResponse.json({ error: "Sign in to chat with the community." }, { status: 401 });
         }
 
-        const rl = rateLimit(`community-msg:${session.identifier}`, { limit: 60, windowMs: 5 * 60 * 1000 });
+        const rl = await rateLimit(`community-msg:${session.identifier}`, { limit: 60, windowMs: 5 * 60 * 1000 });
         if (!rl.allowed) {
             return NextResponse.json(
                 { error: `Slow down — retry in ${rl.retryAfterSec}s.` },

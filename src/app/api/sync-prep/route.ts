@@ -58,16 +58,15 @@ export async function POST(req: NextRequest) {
 
         await connectDB();
         const blob = await getOrCreate(session.identifier);
-        blob.prepProgress = mergePrepProgress(
-            blob.prepProgress as PrepProgressBlob | undefined,
-            incoming
-        );
-        blob.markModified("prepProgress");
-        await blob.save();
+        const merged = mergePrepProgress(blob.prepProgress, incoming);
+        const fields = Object.fromEntries(Object.entries(merged)
+            .filter(([key,value]) => key !== "usage" && key !== "referralCredits" && value !== undefined)
+            .map(([key,value]) => ["prepProgress." + key,value]));
+        const updated = await CloudSession.findOneAndUpdate({ identifier: session.identifier }, { $set: fields }, { returnDocument: "after" });
 
         return NextResponse.json({
             success: true,
-            prepProgress: ensurePrepProgressShape(blob.prepProgress as PrepProgressBlob | undefined),
+            prepProgress: ensurePrepProgressShape(updated?.prepProgress as PrepProgressBlob | undefined),
         });
     } catch (error: unknown) {
         console.error("sync-prep POST error:", error);

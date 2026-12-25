@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { generateWithFallback, parseJsonFromModel } from "@/utils/gemini";
 import { getVerifiedSession } from "@/utils/auth";
-import { rateLimit } from "@/utils/rateLimit";
+import { distributedRateLimit as rateLimit } from "@/utils/rateLimit";
 import { ANTI_LEAK_SUFFIX } from "@/utils/promptGuard";
 
 const EXPRESSIONS = ["neutral", "focused", "smiling", "frowning", "surprised", "looking_away", "no_face"] as const;
@@ -18,7 +18,7 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ error: "Unauthorized access: Please sign in." }, { status: 401 });
     }
 
-    const rl = rateLimit(`proctor-expr:${session.identifier}`, { limit: 40, windowMs: 10 * 60 * 1000 });
+    const rl = await rateLimit(`proctor-expr:${session.identifier}`, { limit: 40, windowMs: 10 * 60 * 1000 });
     if (!rl.allowed) {
         return NextResponse.json(
             { error: `Rate limited. Retry in ${rl.retryAfterSec}s.` },

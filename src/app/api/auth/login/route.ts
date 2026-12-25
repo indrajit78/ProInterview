@@ -5,62 +5,13 @@ import OrgAdmin from "@/models/OrgAdmin";
 import OrgEmployee from "@/models/OrgEmployee";
 import bcryptjs from "bcryptjs";
 import { sendVerificationEmail } from "@/utils/mailer";
-import { generateOtp, hashOtp, otpExpiry } from "@/utils/otp";
-import { rateLimit } from "@/utils/rateLimit";
+import { generateOtp, hashOtp, otpExpiry, allowInlineOtp } from "@/utils/otp";
+import { distributedRateLimit as rateLimit } from "@/utils/rateLimit";
 import type { AccountType, OtpSendResponse } from "@/types/auth";
-
-// Seed default organization accounts into their dedicated collections (runs once per server lifecycle)
-let _orgSeeded = false;
-async function seedDefaultOrgAccounts() {
-    if (_orgSeeded) return;
-    _orgSeeded = true;
-    try {
-        const seedAdminPassword = process.env.SEED_ADMIN_PASSWORD;
-        const seedEmployeePassword = process.env.SEED_EMPLOYEE_PASSWORD;
-        if (!seedAdminPassword || !seedEmployeePassword) {
-            return;
-        }
-
-        const adminId = process.env.SEED_ADMIN_IDENTIFIER || "hemanthtchemu2003@gmail.com";
-        const adminExists = await OrgAdmin.findOne({ identifier: adminId });
-        if (!adminExists) {
-            const adminHashed = await bcryptjs.hash(seedAdminPassword, 10);
-            await OrgAdmin.create({
-                identifier: adminId,
-                password: adminHashed,
-                displayName: "Hemanth TC",
-                organizationName: "ProInterview Corp",
-                type: "email",
-                isVerified: true,
-                subscriptionPlan: "Enterprise Tier"
-            });
-        }
-
-        const employeeId = process.env.SEED_EMPLOYEE_IDENTIFIER || "emp123";
-        const employeeExists = await OrgEmployee.findOne({ identifier: employeeId });
-        if (!employeeExists) {
-            const employeeHashed = await bcryptjs.hash(seedEmployeePassword, 10);
-            await OrgEmployee.create({
-                identifier: employeeId,
-                password: employeeHashed,
-                displayName: "Jane Doe",
-                adminId,
-                organizationName: "ProInterview Corp",
-                department: "Engineering",
-                type: "email",
-                isVerified: true,
-                subscriptionPlan: "Enterprise Tier"
-            });
-        }
-    } catch (err) {
-        console.error("Failed to seed default organization credentials:", err);
-    }
-}
 
 export async function POST(req: NextRequest) {
     try {
         await connectDB();
-        await seedDefaultOrgAccounts();
 
         const { identifier, password, loginMode, orgSubMode } = await req.json() as {
             identifier?: string;
@@ -69,11 +20,11 @@ export async function POST(req: NextRequest) {
             orgSubMode?: string;
         };
 
-        if (!identifier || !password || !loginMode) {
+        if (typeof identifier !== "string" || !identifier.trim() || identifier.length > 254 || typeof password !== "string" || !password || Buffer.byteLength(password) > 72 || !loginMode) {
             return NextResponse.json({ error: "Please fill in all fields." }, { status: 400 });
         }
 
-        const rl = rateLimit(`login:${identifier.toLowerCase()}`, { limit: 8, windowMs: 15 * 60 * 1000 });
+        const rl = await rateLimit(`login:${identifier.toLowerCase()}`, { limit: 8, windowMs: 15 * 60 * 1000 });
         if (!rl.allowed) {
             return NextResponse.json(
                 { error: `Too many login attempts. Try again in ${rl.retryAfterSec}s.` },
@@ -122,17 +73,18 @@ export async function POST(req: NextRequest) {
 
         const generatedOtp = generateOtp();
         const hashedOtp = await hashOtp(generatedOtp);
+        account.otpPurpose = "login";
         account.otpCode = hashedOtp;
         account.otpExpires = otpExpiry();
         await account.save();
 
-        let isSimulation = false;
-        if (account.type === "email") {
-            const sent = await sendVerificationEmail(account.identifier, generatedOtp, account.displayName);
-            if (!sent) {
-                console.warn(`[Login] Email verification to ${account.identifier} failed or SMTP is not configured. Falling back to inline passcode mode for deployment resilience.`);
-                isSimulation = true;
-            }
+        const sent = account.type === "email" && await sendVerificationEmail(account.identifier, generatedOtp, account.displayName);
+        const isSimulation = !sent && allowInlineOtp();
+        if (!sent && !isSimulation) {
+            // Do not expose plaintext OTPs or allow a failed delivery to be used.
+            const Model = resolvedOrgRole === "admin" ? OrgAdmin : resolvedOrgRole === "employee" ? OrgEmployee : User;
+            await (Model as typeof User).updateOne({ _id: account._id, otpCode: hashedOtp }, { $unset: { otpCode: "", otpExpires: "", otpPurpose: "" } });
+            return NextResponse.json({ error: "Verification delivery unavailable. Please try again." }, { status: 503 });
         }
 
         const responseData: OtpSendResponse = {

@@ -1,6 +1,7 @@
+import { effectivePlan } from "@/utils/paymentSecurity";
 import { NextRequest, NextResponse } from "next/server";
 import { cachedGenerate, parseJsonFromModel, promptCacheKey } from "@/utils/gemini";
-import { rateLimit } from "@/utils/rateLimit";
+import { distributedRateLimit as rateLimit } from "@/utils/rateLimit";
 import { getVerifiedSession } from "@/utils/auth";
 import { ANTI_LEAK_SUFFIX } from "@/utils/promptGuard";
 import connectDB from "@/utils/db";
@@ -15,7 +16,7 @@ export async function POST(req: NextRequest) {
         }
 
         const { story, question, weakSpot, mode = "coach", company, role } = await req.json();
-        const rl = rateLimit(`star:${session.identifier}`, { limit: 30, windowMs: 15 * 60 * 1000 });
+        const rl = await rateLimit(`star:${session.identifier}`, { limit: 30, windowMs: 15 * 60 * 1000 });
         if (!rl.allowed) {
             return NextResponse.json(
                 { error: `Rate limited. Retry in ${rl.retryAfterSec}s.` },
@@ -26,8 +27,8 @@ export async function POST(req: NextRequest) {
         let userPlan = "Free Tier";
         try {
             await connectDB();
-            const user = await User.findOne({ identifier: session.identifier }).select("subscriptionPlan").lean();
-            userPlan = (user as { subscriptionPlan?: string } | null)?.subscriptionPlan || "Free Tier";
+            const user = await User.findOne({ identifier: session.identifier }).select("subscriptionPlan subscriptionExpiresAt").lean();
+            userPlan = effectivePlan(user);
         } catch (planErr) {
             console.warn("star-coach: plan lookup skipped", planErr);
         }

@@ -126,7 +126,7 @@ export async function GET(req: NextRequest) {
         if (isS3Configured()) {
             const ping = await pingS3();
             if (ping.ok) {
-                const key = getS3FilmRoomKey(session.identifier, timestamp);
+                const key = getS3FilmRoomKey(session.accountId, timestamp);
                 try {
                     const cached = await getJSON<any>(key);
                     if (cached) {
@@ -214,7 +214,7 @@ Rules:
             const fallback = fallbackFilm(transcript, summary, scores);
             if (timestamp && isS3Configured()) {
                 try {
-                    const key = getS3FilmRoomKey(session.identifier, timestamp);
+                    const key = getS3FilmRoomKey(session.accountId, timestamp);
                     await uploadJSON(key, fallback);
                 } catch (err) {
                     console.error("Failed saving S3 fallback film:", err);
@@ -241,7 +241,7 @@ Rules:
                 const fallback = fallbackFilm(transcript, summary, scores);
                 if (timestamp && isS3Configured()) {
                     try {
-                        const key = getS3FilmRoomKey(session.identifier, timestamp);
+                        const key = getS3FilmRoomKey(session.accountId, timestamp);
                         await uploadJSON(key, fallback);
                     } catch (err) {
                         console.error("Failed saving S3 fallback film:", err);
@@ -269,7 +269,7 @@ Rules:
 
             if (timestamp && isS3Configured()) {
                 try {
-                    const key = getS3FilmRoomKey(session.identifier, timestamp);
+                    const key = getS3FilmRoomKey(session.accountId, timestamp);
                     await uploadJSON(key, finalResult);
                 } catch (err) {
                     console.error("Failed saving S3 generated film:", err);
@@ -282,7 +282,7 @@ Rules:
             const fallback = fallbackFilm(transcript, summary, scores);
             if (timestamp && isS3Configured()) {
                 try {
-                    const key = getS3FilmRoomKey(session.identifier, timestamp);
+                    const key = getS3FilmRoomKey(session.accountId, timestamp);
                     await uploadJSON(key, fallback);
                 } catch (err) {
                     console.error("Failed saving S3 fallback film:", err);
@@ -315,7 +315,7 @@ export async function DELETE(req: NextRequest) {
         }
 
         if (isS3Configured()) {
-            const key = getS3FilmRoomKey(session.identifier, timestamp);
+            const key = getS3FilmRoomKey(session.accountId, timestamp);
             try {
                 await deleteObject(key);
             } catch (err: any) {

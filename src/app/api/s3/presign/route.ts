@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getVerifiedSession } from "@/utils/auth";
-import { rateLimit } from "@/utils/rateLimit";
+import { distributedRateLimit as rateLimit } from "@/utils/rateLimit";
 import { jsonError } from "@/utils/http";
 import {
     buildObjectKey,
@@ -54,7 +54,7 @@ export async function POST(req: NextRequest) {
             );
         }
 
-        const rl = rateLimit(`s3-presign:${session.identifier}`, { limit: 40, windowMs: 15 * 60 * 1000 });
+        const rl = await rateLimit(`s3-presign:${session.identifier}`, { limit: 40, windowMs: 15 * 60 * 1000 });
         if (!rl.allowed) {
             return NextResponse.json(
                 { error: `Rate limited. Retry in ${rl.retryAfterSec}s.` },
@@ -79,7 +79,7 @@ export async function POST(req: NextRequest) {
             return NextResponse.json({ error: `Unsupported content type: ${contentType}` }, { status: 400 });
         }
 
-        const key = buildObjectKey(prefix, session.identifier, filename);
+        const key = buildObjectKey(prefix, session.accountId, filename);
         const signed = await createPresignedUploadUrl({ key, contentType });
 
         return NextResponse.json({

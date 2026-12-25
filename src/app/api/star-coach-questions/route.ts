@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { cachedGenerate, parseJsonFromModel, promptCacheKey } from "@/utils/gemini";
-import { rateLimit } from "@/utils/rateLimit";
+import { distributedRateLimit as rateLimit } from "@/utils/rateLimit";
 import { getVerifiedSession } from "@/utils/auth";
 import {
     normalizeGeneratedStarQuestions,
@@ -45,7 +45,7 @@ export async function POST(req: NextRequest) {
         const role = typeof body?.role === "string" ? body.role.slice(0, 120) : "";
         const exclude = Array.isArray(body?.exclude) ? body.exclude.map(String).slice(0, 20) : [];
 
-        const rl = rateLimit(`star-q:${session.identifier}`, { limit: 40, windowMs: 15 * 60 * 1000 });
+        const rl = await rateLimit(`star-q:${session.identifier}`, { limit: 40, windowMs: 15 * 60 * 1000 });
         if (!rl.allowed) {
             return NextResponse.json(
                 { error: `Rate limited. Retry in ${rl.retryAfterSec}s.` },

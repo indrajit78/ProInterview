@@ -67,7 +67,7 @@ describe("getPlanLimits", () => {
     });
 
     it("unlocks higher limits for Pro/Elite/Enterprise plans", () => {
-        for (const plan of ["Pro", "Elite Plan", "Enterprise Tier"]) {
+        for (const plan of ["Pro Plan", "Elite Plan", "Enterprise Plan"]) {
             const limits = getPlanLimits(plan);
             expect(limits.gemini).toBe(500);
             expect(limits.sarvam).toBe(200);
@@ -115,7 +115,7 @@ describe("mergeStarHistory", () => {
 });
 
 describe("mergePrepProgress", () => {
-    it("merges star history, coding progress, and usage from cloud + local", () => {
+    it("merges progress but preserves server-controlled usage and credits", () => {
         const cloud = ensurePrepProgressShape({
             starHistory: [{ id: "s1", savedAt: 1 }],
             codingProgress: { solvedIds: ["two-sum"], bestScores: { "two-sum": 60 } },
@@ -135,10 +135,10 @@ describe("mergePrepProgress", () => {
             expect.arrayContaining(["two-sum", "reverse-string"])
         );
         expect(merged.codingProgress.bestScores["two-sum"]).toBe(90);
-        expect(merged.referralCredits).toBe(5);
+        expect(merged.referralCredits).toBe(2);
         expect(merged.usage?.geminiCalls).toBe(10);
-        expect(merged.usage?.sarvamCalls).toBe(8);
-        expect(merged.usage?.periodStart).toBe(500);
+        expect(merged.usage?.sarvamCalls).toBe(2);
+        expect(merged.usage?.periodStart).toBe(1000);
     });
 
     it("prefers the most recent ATS match when merging", () => {

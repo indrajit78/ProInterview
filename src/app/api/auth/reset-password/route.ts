@@ -5,8 +5,9 @@ import OrgAdmin from "@/models/OrgAdmin";
 import OrgEmployee from "@/models/OrgEmployee";
 import mongoose from "mongoose";
 import bcryptjs from "bcryptjs";
-import { verifyOtp } from "@/utils/otp";
-import { rateLimit } from "@/utils/rateLimit";
+import { verifyOtp, validPassword, validAccountType } from "@/utils/otp";
+import { revokeAccountSessions } from "@/utils/sessionRegistry";
+import { distributedRateLimit as rateLimit } from "@/utils/rateLimit";
 import type { AccountType } from "@/types/auth";
 
 function getModel(accountType: string): mongoose.Model<mongoose.Document> {
@@ -27,7 +28,7 @@ export async function POST(req: NextRequest) {
             accountType?: AccountType;
         };
 
-        if (!identifier || !otp || !newPassword) {
+        if (typeof identifier !== "string" || !identifier.trim() || identifier.length > 254 || typeof otp !== "string" || !/^\d{6}$/.test(otp) || !validAccountType(accountType) || !validPassword(newPassword)) {
             return NextResponse.json({ error: "Missing required password reset fields." }, { status: 400 });
         }
 
@@ -35,7 +36,7 @@ export async function POST(req: NextRequest) {
             return NextResponse.json({ error: "Password must be at least 8 characters." }, { status: 400 });
         }
 
-        const rl = rateLimit(`reset:${identifier.toLowerCase()}`, { limit: 8, windowMs: 15 * 60 * 1000 });
+        const rl = await rateLimit(`reset:${identifier.toLowerCase()}`, { limit: 8, windowMs: 15 * 60 * 1000 });
         if (!rl.allowed) {
             return NextResponse.json(
                 { error: `Too many reset attempts. Try again in ${rl.retryAfterSec}s.` },
@@ -46,6 +47,9 @@ export async function POST(req: NextRequest) {
         const Model = getModel(accountType);
         const lookupFilter = { $or: [{ identifier }, { identifier: identifier.toLowerCase() }] };
         const account = await Model.findOne(lookupFilter) as {
+            _id: mongoose.Types.ObjectId;
+            identifier: string;
+            otpPurpose?: string;
             otpCode?: string;
             otpExpires?: Date;
             password?: string;
@@ -62,16 +66,16 @@ export async function POST(req: NextRequest) {
             return NextResponse.json({ error: "Verification code has expired. Please request a new one." }, { status: 400 });
         }
 
-        const otpValid = await verifyOtp(otp, account.otpCode);
+        const otpValid = account.otpPurpose === "forgot-password" && await verifyOtp(otp, account.otpCode);
         if (!otpValid) {
             return NextResponse.json({ error: "Invalid verification code for password reset." }, { status: 400 });
         }
 
-        account.password = await bcryptjs.hash(newPassword, 10);
-        account.otpCode = undefined;
-        account.otpExpires = undefined;
-        account.isVerified = true;
-        await account.save();
+        const hash = await bcryptjs.hash(newPassword, 10);
+        await revokeAccountSessions(account.identifier, accountType);
+        const consumed = await Model.updateOne({ _id: account._id, otpCode: account.otpCode, otpPurpose: "forgot-password", otpExpires: { $gt: new Date() } },
+            { $set: { password: hash, isVerified: true }, $unset: { otpCode: "", otpExpires: "", otpPurpose: "" } });
+        if (!consumed.modifiedCount) return NextResponse.json({ error: "Verification code expired or already used." }, { status: 400 });
 
         return NextResponse.json({
             success: true,
