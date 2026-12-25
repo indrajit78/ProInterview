@@ -73,11 +73,12 @@ export async function decrementSlotInventory(coachId: string, slot: string): Pro
         const remaining = doc.slotInventory?.[slot];
         if (remaining === undefined) return true;
         if (remaining <= 0) return false;
-        await Coach.updateOne({ coachId }, { $inc: { [`slotInventory.${slot}`]: -1 } });
-        return true;
+        if (slot.includes(".") || slot.startsWith("$")) return false;
+        const result = await Coach.updateOne({ coachId, [`slotInventory.${slot}`]: { $gt: 0 } }, { $inc: { [`slotInventory.${slot}`]: -1 } });
+        return result.modifiedCount === 1;
     } catch (error) {
         console.warn("decrementSlotInventory failed", error);
-        return true;
+        return false;
     }
 }
 

@@ -29,6 +29,6 @@ export async function POST(req: NextRequest) {
         });
     } catch (error: any) {
         console.error("POST /api/roadmaps/cleanup error:", error);
-        return NextResponse.json({ error: error.message || "Cleanup failed" }, { status: 500 });
+        return NextResponse.json({ error: "Cleanup failed" }, { status: 500 });
     }
 }

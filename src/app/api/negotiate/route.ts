@@ -138,6 +138,6 @@ Be practical, ethical, and specific to the numbers/context given.`;
         }
     } catch (error: any) {
         console.error("Negotiate error:", error);
-        return NextResponse.json({ error: error.message || "Negotiation assist failed" }, { status: 500 });
+        return NextResponse.json({ error: "Negotiation assist failed" }, { status: 500 });
     }
 }

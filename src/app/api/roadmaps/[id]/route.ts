@@ -24,7 +24,7 @@ export async function DELETE(req: NextRequest, ctx: Ctx) {
         return NextResponse.json({ success: true });
     } catch (error: any) {
         console.error("DELETE /api/roadmaps/[id] error:", error);
-        return NextResponse.json({ error: error.message || "Failed to delete roadmap" }, { status: 500 });
+        return NextResponse.json({ error: "Failed to delete roadmap" }, { status: 500 });
     }
 }
 
@@ -81,6 +81,6 @@ export async function PATCH(req: NextRequest, ctx: Ctx) {
         });
     } catch (error: any) {
         console.error("PATCH /api/roadmaps/[id] error:", error);
-        return NextResponse.json({ error: error.message || "Failed to update roadmap" }, { status: 500 });
+        return NextResponse.json({ error: "Failed to update roadmap" }, { status: 500 });
     }
 }

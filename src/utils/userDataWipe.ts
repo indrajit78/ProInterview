@@ -1,3 +1,6 @@
+import { SavedResumeModel } from "@/models/SavedResume";
+import Resource from "@/models/OwnedProviderResource";
+import { ownerStorageSegment } from "@/utils/storageKeys";
 import connectDB from "@/utils/db";
 import User from "@/models/User";
 import OrgAdmin from "@/models/OrgAdmin";
@@ -27,80 +30,46 @@ import {
     getS3SessionsKey,
     getLegacyS3SessionsKey,
     getS3PrepPacksKey,
+    getS3ScorecardKey,
 } from "@/utils/s3";
 import { redactLogIdentifier } from "@/utils/pii";
 
-function safeUserSegment(identifier: string): string {
-    return identifier.replace(/[^a-zA-Z0-9._-]+/g, "_").slice(0, 80);
-}
-
 async function deleteS3Prefix(prefix: string): Promise<void> {
-    try {
-        const { contents } = await listS3Objects(prefix);
-        if (contents.length > 0) {
-            await deleteS3ObjectsBulk(contents);
-        }
-    } catch (err) {
-        console.warn("S3 prefix delete skipped for", prefix, err);
-    }
+    const { contents } = await listS3Objects(prefix);
+    if (contents.length) await deleteS3ObjectsBulk(contents);
 }
 
 /**
  * Removes user-owned Mongo + S3 artifacts. Does not delete the account document itself.
  */
-export async function wipeUserOwnedData(identifier: string): Promise<void> {
+export async function wipeUserOwnedData(identifier: string, accountId: string): Promise<void> {
     await connectDB();
 
-    await Promise.allSettled([
-        ProfileData.findOneAndDelete({ identifier }),
-        CloudSession.findOneAndDelete({ identifier }),
-        Scorecard.deleteMany({ ownerIdentifier: identifier }),
-        Roadmap.deleteMany({ userIdentifier: identifier }),
-        JobApplication.deleteMany({ identifier }),
-        Notification.deleteMany({ userIdentifier: identifier }),
-        CoachBooking.deleteMany({ userIdentifier: identifier }),
-        CommunityMessage.deleteMany({ senderId: identifier }),
-        Feedback.deleteMany({ userIdentifier: identifier }),
-        SyntheticFile.deleteMany({ userId: identifier }),
-        SyntheticFolder.deleteMany({ userId: identifier }),
-        Todo.deleteMany({ userIdentifier: identifier }),
+    if (isS3Configured()) {
+        if (!(await pingS3()).ok) throw new Error("Storage unavailable; deletion must be retried");
+        const safe = ownerStorageSegment(accountId);
+        const prefixes = ["profiles","profile_details","resumes","resume_builder_resumes","interview_history_and_performance_records","sessions","prep-packs","uploads","profile-photos","synthetic","job_applications","community","feedback"];
+        for (const prefix of prefixes) await deleteS3Prefix(prefix + "/" + safe + "/");
+        const exactKeys = [getS3ProfileKey(accountId),getLegacyS3ProfileKey(accountId),getS3ResumesKey(accountId),getLegacyS3ResumesKey(accountId),getS3SessionsKey(accountId),getLegacyS3SessionsKey(accountId),getS3PrepPacksKey(accountId)];
+        await Promise.all(exactKeys.map(key=>deleteObject(key)));
+        const scorecards=await Scorecard.find({ownerIdentifier:identifier}).select("shareId").lean();
+        for(const scorecard of scorecards) await deleteObject(getS3ScorecardKey(scorecard.shareId));
+        const synthetic = await SyntheticFile.find({userId:identifier}).select("_id s3Key").lean();
+        for (const file of synthetic) {
+            const key = "synthetic/" + identifier + "/" + String(file._id) + ".json";
+            if (file.s3Key === key) await deleteObject(key);
+        }
+    }
+    await Promise.all([
+        ProfileData.deleteMany({identifier}), CloudSession.deleteMany({identifier}),
+        SavedResumeModel.deleteMany({identifier}), Resource.deleteMany({accountId}), Scorecard.deleteMany({ownerIdentifier:identifier}),
+        Roadmap.deleteMany({userIdentifier:identifier}), JobApplication.deleteMany({identifier}),
+        Notification.deleteMany({userIdentifier:identifier}), CommunityMessage.deleteMany({senderId:identifier}),
+        Feedback.deleteMany({userIdentifier:identifier}), SyntheticFile.deleteMany({userId:identifier}),
+        SyntheticFolder.deleteMany({userId:identifier}), Todo.deleteMany({userIdentifier:identifier}),
     ]);
+    // Payment records are retained for refund/reconciliation; they are not profile data.
 
-    if (!isS3Configured()) return;
-    const ping = await pingS3();
-    if (!ping.ok) {
-        console.warn("S3 wipe skipped; ping failed for", redactLogIdentifier(identifier));
-        return;
-    }
-
-    const safe = safeUserSegment(identifier);
-    const keys = [
-        getS3ProfileKey(identifier),
-        getLegacyS3ProfileKey(identifier),
-        getS3ResumesKey(identifier),
-        getLegacyS3ResumesKey(identifier),
-        getS3SessionsKey(identifier),
-        getLegacyS3SessionsKey(identifier),
-        getS3PrepPacksKey(identifier),
-    ];
-    await Promise.allSettled(keys.map((k) => deleteObject(k).catch(() => undefined)));
-
-    const prefixes = [
-        `profiles/${safe}/`,
-        `profile_details/${safe}/`,
-        `resumes/${safe}/`,
-        `resume_builder_resumes/${safe}/`,
-        `interview_history_and_performance_records/${safe}/`,
-        `sessions/${safe}/`,
-        `prep-packs/${safe}/`,
-        `uploads/${safe}/`,
-        `profile-photos/${safe}/`,
-        `synthetic/${safe}/`,
-        `job_applications/${safe}/`,
-    ];
-    for (const prefix of prefixes) {
-        await deleteS3Prefix(prefix);
-    }
 }
 
 export async function deleteAccountRecord(
@@ -109,8 +78,15 @@ export async function deleteAccountRecord(
 ): Promise<void> {
     await connectDB();
     if (accountType === "admin") {
+        // Remove each employee’s data before removing the account record.
+        const employees=await OrgEmployee.find({adminId:identifier}).select("_id identifier").lean();
+        for (const employee of employees) {
+            await wipeUserOwnedData(employee.identifier,String(employee._id));
+            const {revokeAccountSessions}=await import("@/utils/sessionRegistry");
+            await revokeAccountSessions(employee.identifier,"employee");
+            await OrgEmployee.deleteOne({_id:employee._id,adminId:identifier});
+        }
         await OrgAdmin.findOneAndDelete({ identifier });
-        await OrgEmployee.deleteMany({ adminId: identifier });
         return;
     }
     if (accountType === "employee") {

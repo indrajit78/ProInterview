@@ -24,7 +24,7 @@ export async function GET(req: NextRequest) {
         return NextResponse.json({ coaches });
     } catch (error: unknown) {
         console.error("coaches admin GET error:", error);
-        const message = error instanceof Error ? error.message : "Failed to load coaches";
+        const message = "Failed to load coaches";
         return NextResponse.json({ error: message }, { status: 500 });
     }
 }
@@ -73,7 +73,7 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ success: true, coach });
     } catch (error: unknown) {
         console.error("coaches admin POST error:", error);
-        const message = error instanceof Error ? error.message : "Failed to save coach";
+        const message = "Failed to save coach";
         return NextResponse.json({ error: message }, { status: 500 });
     }
 }
@@ -100,7 +100,7 @@ export async function DELETE(req: NextRequest) {
         return NextResponse.json({ success: true, coachId });
     } catch (error: unknown) {
         console.error("coaches admin DELETE error:", error);
-        const message = error instanceof Error ? error.message : "Failed to delete coach";
+        const message = "Failed to delete coach";
         return NextResponse.json({ error: message }, { status: 500 });
     }
 }

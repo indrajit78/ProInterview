@@ -5,6 +5,10 @@ import {
   getWorkingGeminiKey,
   preferTextModels,
 } from "@/utils/gemini";
+import { enforceRateLimit } from "@/utils/http";
+import { checkAndIncrementUsage } from "@/utils/usageMeter";
+import { effectivePlan } from "@/utils/paymentSecurity";
+import User from "@/models/User";
 import { getVerifiedSession } from "@/utils/auth";
 import { isGroundingTopic } from "@/utils/topicClassifier";
 import { GoogleGenerativeAI } from "@google/generative-ai";
@@ -29,10 +33,7 @@ export async function POST(req: NextRequest) {
         : null;
 
     const session = await getVerifiedSession(req);
-    const isGuest = req.cookies.get("userLoggedIn")?.value === "guest" || req.headers.get("x-guest-access") === "true";
-    const isAuthenticated = Boolean(session || isGuest);
-
-    if (!isAuthenticated && !customKey) {
+    if (!session && !customKey) {
       return NextResponse.json(
         { error: "Unauthorized access: Please sign in." },
         { status: 401 }
@@ -51,22 +52,23 @@ export async function POST(req: NextRequest) {
         ? body.model.trim()
         : "";
 
-    if (!prompt.trim()) {
+    if (!prompt.trim() || prompt.length > 30000) {
       return NextResponse.json({ error: "Prompt is required." }, { status: 400 });
     }
 
     // Support both custom keys passed in body and integrated server keys
-    const serverKeys = getAllGeminiApiKeys();
-    const candidateKeys = Array.from(new Set([
-      ...(customKey ? [customKey] : []),
-      ...serverKeys,
-    ]));
-
-    if (candidateKeys.length === 0) {
-      const fallbackKey = getWorkingGeminiKey();
-      if (fallbackKey) candidateKeys.push(fallbackKey);
+    const blocked = await enforceRateLimit("synthetic:" + (session?.accountId || "custom-key-guest"), {limit:20,windowMs:60000}, "generation");
+    if (blocked) return blocked;
+    if (!customKey && session) {
+      const user = await User.findOne({identifier:session.identifier}).select("subscriptionPlan subscriptionExpiresAt").lean();
+      const usage = await checkAndIncrementUsage(session.identifier,"gemini",effectivePlan(user));
+      if (!usage.allowed) return NextResponse.json({error:"Monthly AI limit reached"},{status:429});
     }
-
+    // BYOK failure never falls back to the application's paid credentials.
+    const candidateKeys = customKey ? [customKey] : getAllGeminiApiKeys();
+    if (!customKey && !candidateKeys.length) {
+      const key = getWorkingGeminiKey(); if (key) candidateKeys.push(key);
+    }
     if (candidateKeys.length === 0) {
       return NextResponse.json(
         { error: "Gemini API key is not configured or provided." },
@@ -238,14 +240,13 @@ export async function POST(req: NextRequest) {
     }
 
     return NextResponse.json(
-      { error: lastErrorMsg || "All candidate Gemini models failed to generate content." },
+      { error: "All candidate Gemini models failed to generate content." },
       { status: 502 }
     );
   } catch (error: any) {
     console.error("Synthetic data Gemini proxy failed:", error);
     return NextResponse.json(
-      { error: error?.message || "Failed to process Gemini synthetic data request" },
-      { status: 500 }
+      { error: "Failed to process Gemini synthetic data request" }, { status: 500 }
     );
   }
 }

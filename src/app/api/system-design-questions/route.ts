@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { cachedGenerate, parseJsonFromModel, promptCacheKey } from "@/utils/gemini";
-import { rateLimit } from "@/utils/rateLimit";
+import { distributedRateLimit as rateLimit } from "@/utils/rateLimit";
 import { getVerifiedSession } from "@/utils/auth";
 import {
     normalizeGeneratedQuestions,
@@ -46,7 +46,7 @@ export async function POST(req: NextRequest) {
             ? body.exclude.map(String).slice(0, 40)
             : [];
 
-        const rl = rateLimit(`sysdesign-q:${session.identifier}`, { limit: 30, windowMs: 15 * 60 * 1000 });
+        const rl = await rateLimit(`sysdesign-q:${session.identifier}`, { limit: 30, windowMs: 15 * 60 * 1000 });
         if (!rl.allowed) {
             return NextResponse.json(
                 { error: `Rate limited. Retry in ${rl.retryAfterSec}s.` },
@@ -99,7 +99,7 @@ Return JSON only:
         }
     } catch (error: unknown) {
         console.error("system-design-questions", error);
-        const message = error instanceof Error ? error.message : "Internal error";
+        const message = "Internal error";
         return NextResponse.json({ error: message }, { status: 500 });
     }
 }

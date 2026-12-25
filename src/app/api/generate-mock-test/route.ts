@@ -17,7 +17,7 @@ export async function POST(req: NextRequest) {
             return NextResponse.json({ error: "Unauthorized access: Please sign in." }, { status: 401 });
         }
 
-        const blocked = enforceRateLimit(
+        const blocked = await enforceRateLimit(
             `generate-mock-test:${session.identifier}`,
             { limit: 8, windowMs: 15 * 60 * 1000 },
             "mock tests"

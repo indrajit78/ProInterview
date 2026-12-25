@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach } from "vitest";
+import { vi } from "vitest";
 import { generateOtp, hashOtp, verifyOtp, otpExpiry, OTP_TTL_MS } from "../src/utils/otp";
 import { clearRateLimits, rateLimit } from "../src/utils/rateLimit";
 import { computeFinalInterviewScore, clampScore } from "../src/utils/scoring";
@@ -171,3 +172,5 @@ describe("storage session auto-logout sync", () => {
     });
 });
 
+
+vi.mock("@/utils/sessionRegistry",()=>({ registerSession:vi.fn(), getActiveSessionAccountId:vi.fn(async()=>"account-fixture"), revokeSession:vi.fn(), revokeAccountSessions:vi.fn() }));

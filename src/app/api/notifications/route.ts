@@ -26,7 +26,7 @@ export async function GET(req: NextRequest) {
         return NextResponse.json({ notifications: items, unreadCount });
     } catch (error: unknown) {
         console.error("notifications GET error:", error);
-        const message = error instanceof Error ? error.message : "Failed to load notifications";
+        const message = "Failed to load notifications";
         return NextResponse.json({ error: message }, { status: 500 });
     }
 }
@@ -61,7 +61,7 @@ export async function PATCH(req: NextRequest) {
         return NextResponse.json({ success: true });
     } catch (error: unknown) {
         console.error("notifications PATCH error:", error);
-        const message = error instanceof Error ? error.message : "Failed to update notifications";
+        const message = "Failed to update notifications";
         return NextResponse.json({ error: message }, { status: 500 });
     }
 }
@@ -83,7 +83,7 @@ export async function DELETE(req: NextRequest) {
         return NextResponse.json({ success: true });
     } catch (error: unknown) {
         console.error("notifications DELETE error:", error);
-        const message = error instanceof Error ? error.message : "Failed to clear notifications";
+        const message = "Failed to clear notifications";
         return NextResponse.json({ error: message }, { status: 500 });
     }
 }

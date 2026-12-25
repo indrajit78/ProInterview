@@ -23,7 +23,7 @@ export async function POST(req: NextRequest) {
             return NextResponse.json({ error: "Unauthorized access: Please sign in." }, { status: 401 });
         }
 
-        const blocked = enforceRateLimit(
+        const blocked = await enforceRateLimit(
             `aptitude-quiz:${session.identifier}`,
             { limit: 20, windowMs: 15 * 60 * 1000 },
             "aptitude quizzes"

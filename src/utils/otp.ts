@@ -46,3 +46,13 @@ export async function verifyOtp(plainOtp: string, stored: string | undefined | n
 export function otpExpiry(ttlMs: number = OTP_TTL_MS): Date {
     return new Date(Date.now() + ttlMs);
 }
+
+export function allowInlineOtp(): boolean {
+    return process.env.NODE_ENV === "development" && process.env.ALLOW_DEV_INLINE_OTP === "true";
+}
+export function validPassword(value: unknown): value is string {
+    return typeof value === "string" && value.length >= 8 && Buffer.byteLength(value, "utf8") <= 72;
+}
+export function validAccountType(value: unknown): value is "user" | "admin" | "employee" {
+    return value === "user" || value === "admin" || value === "employee";
+}

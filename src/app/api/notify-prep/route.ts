@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { rateLimit } from "@/utils/rateLimit";
+import { distributedRateLimit as rateLimit } from "@/utils/rateLimit";
 import { getVerifiedSession } from "@/utils/auth";
 
 function escapeHtml(value: unknown): string {
@@ -44,7 +44,7 @@ export async function POST(req: NextRequest) {
             );
         }
 
-        const rl = rateLimit(`notify:${session.identifier}`, { limit: 10, windowMs: 60 * 60 * 1000 });
+        const rl = await rateLimit(`notify:${session.identifier}`, { limit: 10, windowMs: 60 * 60 * 1000 });
         if (!rl.allowed) {
             return NextResponse.json(
                 { error: `Rate limited. Retry in ${rl.retryAfterSec}s.` },
@@ -97,7 +97,7 @@ export async function POST(req: NextRequest) {
 
         return NextResponse.json({ success: true, channel: channel === "whatsapp" ? "email-fallback" : "email" });
     } catch (error: unknown) {
-        const message = error instanceof Error ? error.message : "Internal error";
+        const message = "Internal error";
         return NextResponse.json({ error: message }, { status: 500 });
     }
 }

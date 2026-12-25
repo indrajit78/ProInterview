@@ -32,8 +32,7 @@ export async function GET(_req: NextRequest, ctx: Ctx) {
         return NextResponse.json(serializeFile(file, auth.session.identifier));
     } catch (error: any) {
         return NextResponse.json(
-            { error: error?.message || "Failed to load file" },
-            { status: 500 }
+            { error: "Failed to load file" }, { status: 500 }
         );
     }
 }
@@ -135,8 +134,7 @@ export async function DELETE(_req: NextRequest, ctx: Ctx) {
         return NextResponse.json({ ok: true });
     } catch (error: any) {
         return NextResponse.json(
-            { error: error?.message || "Failed to delete file" },
-            { status: 500 }
+            { error: "Failed to delete file" }, { status: 500 }
         );
     }
 }

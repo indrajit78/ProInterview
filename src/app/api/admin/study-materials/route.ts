@@ -32,8 +32,7 @@ export async function GET() {
         }
     } catch (error: any) {
         return NextResponse.json(
-            { error: error?.message || "Failed to load study materials catalog" },
-            { status: 500 }
+            { error: "Failed to load study materials catalog" }, { status: 500 }
         );
     }
 }
@@ -62,8 +61,7 @@ export async function POST(req: NextRequest) {
         }
     } catch (error: any) {
         return NextResponse.json(
-            { error: error?.message || "Failed to update study materials catalog" },
-            { status: 500 }
+            { error: "Failed to update study materials catalog" }, { status: 500 }
         );
     }
 }
@@ -96,8 +94,7 @@ export async function DELETE(req: NextRequest) {
         return NextResponse.json({ success: true, prefix });
     } catch (error: any) {
         return NextResponse.json(
-            { error: error?.message || "Failed to delete S3 folder prefix" },
-            { status: 500 }
+            { error: "Failed to delete S3 folder prefix" }, { status: 500 }
         );
     }
 }

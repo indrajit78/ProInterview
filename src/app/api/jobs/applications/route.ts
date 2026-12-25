@@ -1,3 +1,4 @@
+import { ownerStorageSegment } from "@/utils/storageKeys";
 import { NextRequest, NextResponse } from "next/server";
 import { getVerifiedSession } from "@/utils/auth";
 import connectDB from "@/utils/db";
@@ -5,7 +6,7 @@ import JobApplication from "@/models/JobApplication";
 import { isS3Configured, getJSON, uploadJSON, pingS3 } from "@/utils/s3";
 
 function getS3ApplicationsKey(userIdentifier: string): string {
-    const safeUser = userIdentifier.replace(/[^a-zA-Z0-9._-]+/g, "_").slice(0, 80);
+    const safeUser = ownerStorageSegment(userIdentifier);
     return `job_applications/${safeUser}/tracked_jobs.json`;
 }
 
@@ -62,7 +63,7 @@ export async function GET(req: NextRequest) {
         if (isS3Configured()) {
             const ping = await pingS3();
             if (ping.ok) {
-                const key = getS3ApplicationsKey(session.identifier);
+                const key = getS3ApplicationsKey(session.accountId);
                 let s3List: any[] = [];
                 try {
                     s3List = await getJSON<any[]>(key);
@@ -87,7 +88,7 @@ export async function GET(req: NextRequest) {
         return NextResponse.json(apps);
     } catch (error: any) {
         console.error("GET /api/jobs/applications error:", error);
-        return NextResponse.json({ error: error.message || "Failed to load tracked jobs" }, { status: 500 });
+        return NextResponse.json({ error: "Failed to load tracked jobs" }, { status: 500 });
     }
 }
 
@@ -119,7 +120,7 @@ export async function POST(req: NextRequest) {
         if (isS3Configured()) {
             const ping = await pingS3();
             if (ping.ok) {
-                const key = getS3ApplicationsKey(session.identifier);
+                const key = getS3ApplicationsKey(session.accountId);
                 let list: any[] = [];
                 try {
                     list = await getJSON<any[]>(key);
@@ -166,7 +167,7 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ success: true, app });
     } catch (error: any) {
         console.error("POST /api/jobs/applications error:", error);
-        return NextResponse.json({ error: error.message || "Failed to update tracked job" }, { status: 500 });
+        return NextResponse.json({ error: "Failed to update tracked job" }, { status: 500 });
     }
 }
 
@@ -187,7 +188,7 @@ export async function DELETE(req: NextRequest) {
         if (isS3Configured()) {
             const ping = await pingS3();
             if (ping.ok) {
-                const key = getS3ApplicationsKey(session.identifier);
+                const key = getS3ApplicationsKey(session.accountId);
                 let list: any[] = [];
                 try {
                     list = await getJSON<any[]>(key);
@@ -208,6 +209,6 @@ export async function DELETE(req: NextRequest) {
         return NextResponse.json({ success: true });
     } catch (error: any) {
         console.error("DELETE /api/jobs/applications error:", error);
-        return NextResponse.json({ error: error.message || "Failed to delete tracked job" }, { status: 500 });
+        return NextResponse.json({ error: "Failed to delete tracked job" }, { status: 500 });
     }
 }

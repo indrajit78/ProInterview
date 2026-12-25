@@ -1,7 +1,9 @@
+import { enforceRateLimit } from "@/utils/http";
+import { assertArchiveSize, readArchiveEntry } from "@/utils/zipSafety";
 import { NextRequest, NextResponse } from "next/server";
 import { generateWithFallback } from "@/utils/gemini";
 import JSZip from "jszip";
-import { isSafeUrl } from "@/utils/ssrf";
+import { isSafeUrl, safeFetchText } from "@/utils/ssrf";
 import { getVerifiedSession } from "@/utils/auth";
 import { fetchGithubPublicRepos } from "@/utils/interviewHelper";
 
@@ -28,12 +30,14 @@ async function extractTextFromFile(file: File): Promise<string> {
         try {
             const arrayBuffer = await file.arrayBuffer();
             const zip = await JSZip.loadAsync(arrayBuffer);
+            assertArchiveSize(zip);
             let extracted = "";
             for (const relativePath in zip.files) {
+                if (extracted.length > 100_000) break;
                 const zipEntry = zip.files[relativePath];
                 if (zipEntry.dir || relativePath.includes("node_modules") || relativePath.includes(".git") || relativePath.match(/\.(png|jpg|jpeg|gif|ico|pdf|zip|tar|gz|mp4|mp3|exe|dll)$/i)) continue;
 
-                const content = await zipEntry.async("string");
+                const content = await readArchiveEntry(zipEntry, 200_000);
                 extracted += `--- [File in ZIP: ${relativePath}] ---\n${content.substring(0, 3000)}\n`;
             }
             return extracted;
@@ -61,7 +65,7 @@ async function fetchUrlText(url: string) {
 
         const controller = new AbortController();
         const timeout = setTimeout(() => controller.abort(), 1500);
-        const res = await fetch(url, { signal: controller.signal });
+        const res = await safeFetchText(url, { signal: controller.signal });
         clearTimeout(timeout);
         const html = await res.text();
         const cleanText = html.replace(/<style[^>]*>[\s\S]*?<\/style>/gi, '')
@@ -79,6 +83,8 @@ export async function POST(req: NextRequest) {
             return NextResponse.json({ error: "Unauthorized access: Please sign in." }, { status: 401 });
         }
 
+        const blocked=await enforceRateLimit("portfolio:"+session.accountId,{limit:15,windowMs:3600000},"portfolio analysis");
+        if(blocked)return blocked;
         const formData = await req.formData();
         const github = formData.get("github") as string;
         const linkedin = formData.get("linkedin") as string;
@@ -87,6 +93,7 @@ export async function POST(req: NextRequest) {
         const preferredRoles = formData.get("preferredRoles") as string;
         const isRealisticMode = formData.get("isRealisticMode") === "true";
         const projectFiles = formData.getAll("projectFiles") as File[];
+        if(projectFiles.length>5 || projectFiles.some(file=>!(file instanceof File)||file.size>5*1024*1024))return NextResponse.json({error:"Upload up to five files of 5 MB each"},{status:413});
 
         const resumeText = formData.get("resumeText") as string;
         const hasResume = Boolean(resumeText && resumeText.trim().length > 0);
@@ -212,6 +219,6 @@ Respond ONLY with a valid JSON block containing the fields "rating" and "feedbac
                 fallback: true,
             });
         }
-        return NextResponse.json({ error: error.message || "Failed to evaluate portfolio" }, { status: 500 });
+        return NextResponse.json({ error: "Failed to evaluate portfolio" }, { status: 500 });
     }
 }

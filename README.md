@@ -57,16 +57,17 @@ ProInterview is a full-stack AI interview platform that simulates realistic tech
 
 ### Prerequisites
 
-- **Node.js** 18+ (recommended: 20+)
-- **npm** 9+
+- **Node.js** 24 (see `.nvmrc`)
+- **npm** 11.21.3
 - API keys for Gemini (required) and optionally Google OAuth, MongoDB, Tavus, Razorpay, and email SMTP
 
 ### 1. Clone & install
 
 ```bash
-git clone https://github.com/Indrajithinna/ProInterview.git
+git clone https://github.com/indrajit78/ProInterview.git
 cd ProInterview
-npm install
+nvm use # or install the version in .nvmrc manually
+npm ci --include=dev
 ```
 
 ### 2. Configure environment

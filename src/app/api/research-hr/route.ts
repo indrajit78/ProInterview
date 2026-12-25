@@ -1,3 +1,5 @@
+import Resource from "@/models/OwnedProviderResource";
+import { enforceRateLimit } from "@/utils/http";
 import { NextRequest, NextResponse } from "next/server";
 import { generateWithFallback, parseJsonFromModel } from "@/utils/gemini";
 import { getVerifiedSession } from "@/utils/auth";
@@ -151,6 +153,8 @@ export async function POST(req: NextRequest) {
             return NextResponse.json({ error: "Unauthorized access: Please sign in." }, { status: 401 });
         }
 
+        const blocked=await enforceRateLimit("hr-research:"+session.accountId,{limit:10,windowMs:3600000},"research");
+        if(blocked)return blocked;
         const body = await req.json();
         const hrName = typeof body.hrName === "string" ? body.hrName.trim() : "";
         const company = typeof body.company === "string" ? body.company.trim() : "";
@@ -191,6 +195,7 @@ export async function POST(req: NextRequest) {
 
         const description = buildPersonDescription({ hrName, company, role, location });
         const created = await createHappenstanceResearch(description);
+        await Resource.create({kind:"research",resourceId:created.id,accountId:session.accountId});
 
         return NextResponse.json({
             status: "RUNNING",
@@ -203,7 +208,7 @@ export async function POST(req: NextRequest) {
     } catch (error: any) {
         console.error("research-hr POST error:", error);
         return NextResponse.json(
-            { error: error.message || "Failed to start HR research" },
+            { error: "Failed to start HR research" },
             { status: error.status || 500 }
         );
     }
@@ -212,6 +217,10 @@ export async function POST(req: NextRequest) {
 /** Poll Happenstance research and synthesize interview intel when ready. */
 export async function GET(req: NextRequest) {
     try {
+        const session=await getVerifiedSession(req);
+        if(!session)return NextResponse.json({error:"Unauthorized"},{status:401});
+        const blocked=await enforceRateLimit("hr-poll:"+session.accountId,{limit:60,windowMs:60000},"research polling");
+        if(blocked)return blocked;
         const { searchParams } = new URL(req.url);
         const researchId = searchParams.get("id");
         const hrName = (searchParams.get("hrName") || "").trim();
@@ -230,6 +239,7 @@ export async function GET(req: NextRequest) {
             return NextResponse.json({ error: "Happenstance is not configured" }, { status: 500 });
         }
 
+        if(!await Resource.exists({kind:"research",resourceId:researchId,accountId:session.accountId}))return NextResponse.json({error:"Research not found"},{status:404});
         const research = await getHappenstanceResearch(researchId);
 
         if (research.status === "RUNNING") {

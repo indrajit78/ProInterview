@@ -2277,6 +2277,6 @@ CRITICAL ATS RESUME OPTIMIZATION & ZERO-DELETION RULES:
         return NextResponse.json(verifiedJson);
     } catch (error: any) {
         console.error("Resume Generation Error:", error);
-        return NextResponse.json({ error: error.message || "Failed to generate resume" }, { status: 500 });
+        return NextResponse.json({ error: "Failed to generate resume" }, { status: 500 });
     }
 }

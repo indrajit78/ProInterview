@@ -1,6 +1,7 @@
+import { assertArchiveSize, readArchiveEntry } from "@/utils/zipSafety";
 import { NextRequest, NextResponse } from "next/server";
 import JSZip from "jszip";
-import { isSafeUrl } from "@/utils/ssrf";
+import { isSafeUrl, safeFetchText } from "@/utils/ssrf";
 import { getVerifiedSession } from "@/utils/auth";
 import { buildObjectKey, isS3Configured, uploadBuffer } from "@/utils/s3";
 import { generateWithFallback } from "@/utils/gemini";
@@ -112,7 +113,8 @@ async function extractTextFromFile(file: File): Promise<string> {
         try {
             const arrayBuffer = await file.arrayBuffer();
             const zip = await JSZip.loadAsync(arrayBuffer);
-            const docXml = await zip.file("word/document.xml")?.async("string");
+            assertArchiveSize(zip);
+            const docXml = zip.file("word/document.xml") ? await readArchiveEntry(zip.file("word/document.xml")!) : undefined;
             if (docXml) {
                 const cleanText = docXml
                     .replace(/<w:p[^>]*>/g, "\n")
@@ -132,8 +134,10 @@ async function extractTextFromFile(file: File): Promise<string> {
         try {
             const arrayBuffer = await file.arrayBuffer();
             const zip = await JSZip.loadAsync(arrayBuffer);
+            assertArchiveSize(zip);
             let extracted = "";
             for (const relativePath in zip.files) {
+                if (extracted.length > 100_000) break;
                 const zipEntry = zip.files[relativePath];
                 if (
                     zipEntry.dir ||
@@ -143,7 +147,7 @@ async function extractTextFromFile(file: File): Promise<string> {
                 )
                     continue;
 
-                const content = await zipEntry.async("string");
+                const content = await readArchiveEntry(zipEntry, 200_000);
                 extracted += `--- [File in ZIP: ${relativePath}] ---\n${content.substring(0, 3000)}\n`;
             }
             return extracted;
@@ -171,7 +175,7 @@ async function fetchUrlText(url: string) {
             return `\n--- [Failed to fetch website: ${url} (Unsafe/Local URL blocked)] ---\n`;
         }
 
-        const res = await fetch(url);
+        const res = await safeFetchText(url);
         const html = await res.text();
         const cleanText = html
             .replace(/<style[^>]*>[\s\S]*?<\/style>/gi, "")
@@ -252,7 +256,7 @@ export async function POST(req: NextRequest) {
 
             if (storeInS3 && isS3Configured()) {
                 try {
-                    const key = buildObjectKey("uploads", session.identifier, f.name);
+                    const key = buildObjectKey("uploads", session.accountId, f.name);
                     const result = await uploadBuffer({
                         key,
                         body: buffer,

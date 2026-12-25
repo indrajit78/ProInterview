@@ -5,6 +5,9 @@ on:
     branches: [main, "indrajithkr/**"]
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
   test-and-build:
     runs-on: ubuntu-latest
@@ -12,11 +15,18 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: "20"
+          node-version-file: .nvmrc
           cache: npm
-      - run: npm ci
+      - name: Pin npm to the lockfile generator
+        run: npm install --global npm@11.21.3 --no-audit --no-fund
+      - run: npm ci --include=dev
       - name: Unit tests (required gate)
         run: npm test
+      - name: Dependency vulnerability audit
+        run: npm audit --audit-level=high --omit=dev
+      - name: Full dependency audit (including infrastructure tooling)
+        continue-on-error: true
+        run: npm audit --audit-level=high --include=dev
       - name: Lint (non-blocking while pre-existing issues are paid down)
         continue-on-error: true
         run: npm run lint

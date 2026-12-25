@@ -126,7 +126,7 @@ export async function GET(req: NextRequest) {
         if (isS3Configured()) {
             const ping = await pingS3();
             if (ping.ok) {
-                const key = getS3FilmRoomKey(session.identifier, timestamp);
+                const key = getS3FilmRoomKey(session.accountId, timestamp);
                 try {
                     const cached = await getJSON<any>(key);
                     if (cached) {
@@ -143,7 +143,7 @@ export async function GET(req: NextRequest) {
         return NextResponse.json({ error: "Film room report not cached" }, { status: 404 });
     } catch (error: any) {
         console.error("GET /api/film-room error:", error);
-        return NextResponse.json({ error: error.message || "Failed to fetch film room cache" }, { status: 500 });
+        return NextResponse.json({ error: "Failed to fetch film room cache" }, { status: 500 });
     }
 }
 
@@ -214,7 +214,7 @@ Rules:
             const fallback = fallbackFilm(transcript, summary, scores);
             if (timestamp && isS3Configured()) {
                 try {
-                    const key = getS3FilmRoomKey(session.identifier, timestamp);
+                    const key = getS3FilmRoomKey(session.accountId, timestamp);
                     await uploadJSON(key, fallback);
                 } catch (err) {
                     console.error("Failed saving S3 fallback film:", err);
@@ -241,7 +241,7 @@ Rules:
                 const fallback = fallbackFilm(transcript, summary, scores);
                 if (timestamp && isS3Configured()) {
                     try {
-                        const key = getS3FilmRoomKey(session.identifier, timestamp);
+                        const key = getS3FilmRoomKey(session.accountId, timestamp);
                         await uploadJSON(key, fallback);
                     } catch (err) {
                         console.error("Failed saving S3 fallback film:", err);
@@ -269,7 +269,7 @@ Rules:
 
             if (timestamp && isS3Configured()) {
                 try {
-                    const key = getS3FilmRoomKey(session.identifier, timestamp);
+                    const key = getS3FilmRoomKey(session.accountId, timestamp);
                     await uploadJSON(key, finalResult);
                 } catch (err) {
                     console.error("Failed saving S3 generated film:", err);
@@ -282,7 +282,7 @@ Rules:
             const fallback = fallbackFilm(transcript, summary, scores);
             if (timestamp && isS3Configured()) {
                 try {
-                    const key = getS3FilmRoomKey(session.identifier, timestamp);
+                    const key = getS3FilmRoomKey(session.accountId, timestamp);
                     await uploadJSON(key, fallback);
                 } catch (err) {
                     console.error("Failed saving S3 fallback film:", err);
@@ -292,7 +292,7 @@ Rules:
         }
     } catch (error: any) {
         console.error("Film-room error:", error);
-        return NextResponse.json({ error: error.message || "Failed to build film room" }, { status: 500 });
+        return NextResponse.json({ error: "Failed to build film room" }, { status: 500 });
     }
 }
 
@@ -315,7 +315,7 @@ export async function DELETE(req: NextRequest) {
         }
 
         if (isS3Configured()) {
-            const key = getS3FilmRoomKey(session.identifier, timestamp);
+            const key = getS3FilmRoomKey(session.accountId, timestamp);
             try {
                 await deleteObject(key);
             } catch (err: any) {
@@ -328,6 +328,6 @@ export async function DELETE(req: NextRequest) {
         return NextResponse.json({ ok: true, message: "Film room data deleted successfully." });
     } catch (error: any) {
         console.error("DELETE /api/film-room error:", error);
-        return NextResponse.json({ error: error.message || "Failed to delete film room data" }, { status: 500 });
+        return NextResponse.json({ error: "Failed to delete film room data" }, { status: 500 });
     }
 }

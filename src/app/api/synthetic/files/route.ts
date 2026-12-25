@@ -102,8 +102,7 @@ export async function GET(req: NextRequest) {
         return NextResponse.json(files.map((f) => serializeFile(f, userId)));
     } catch (error: any) {
         return NextResponse.json(
-            { error: error?.message || "Failed to list files" },
-            { status: 500 }
+            { error: "Failed to list files" }, { status: 500 }
         );
     }
 }

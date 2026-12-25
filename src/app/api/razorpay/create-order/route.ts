@@ -1,116 +1,38 @@
 import { NextRequest, NextResponse } from "next/server";
 import connectDB from "@/utils/db";
 import User from "@/models/User";
+import SubscriptionOrder from "@/models/SubscriptionOrder";
 import Razorpay from "razorpay";
 import { getVerifiedSession } from "@/utils/auth";
+import { normalizePlan, normalizeCycle, planPrice, remainingCredit } from "@/utils/paymentSecurity";
+import { distributedRateLimit as rateLimit } from "@/utils/rateLimit";
+import crypto from "node:crypto";
 
 export async function POST(req: NextRequest) {
     try {
         const session = await getVerifiedSession(req);
-        if (!session) {
-            return NextResponse.json({ error: "Unauthorized access: Please sign in to purchase a plan." }, { status: 401 });
-        }
-
+        if (!session || session.role !== "user") return NextResponse.json({ error: "Sign in as a user." }, { status: 401 });
+        if (!(await rateLimit("subscription-order:" + session.identifier, { limit: 10, windowMs: 60_000 })).allowed) return NextResponse.json({ error: "Too many order requests." }, { status: 429 });
+        const body = await req.json();
+        const plan = normalizePlan(body.planName);
+        const cycle = normalizeCycle(body.billingCycle);
+        if (!plan || !cycle) return NextResponse.json({ error: "Invalid subscription plan or billing cycle." }, { status: 400 });
         await connectDB();
-
-        const { planName, billingCycle, userIdentifier } = await req.json();
-        const targetIdentifier = session.identifier || userIdentifier;
-
-        if (!planName || !billingCycle || !targetIdentifier) {
-            return NextResponse.json(
-                { error: "Plan name, billing cycle, and user identifier are required." },
-                { status: 400 }
-            );
-        }
-
-        // Verify user exists
-        const user = await User.findOne({ identifier: targetIdentifier });
-        if (!user) {
-            return NextResponse.json({ error: "User not found." }, { status: 404 });
-        }
-
-        // Calculate amount in paise (1 INR = 100 Paise)
-        let amountInPaise = 0;
-
-        if (planName === "Pro Plan") {
-            if (billingCycle === "yearly") {
-                amountInPaise = 999 * 12 * 100; // ₹999/mo * 12 months = ₹11,988 = 1,198,800 paise
-            } else {
-                amountInPaise = 1299 * 100; // ₹1,299/mo = 129,900 paise
-            }
-        } else if (planName === "Elite Plan" || planName === "Enterprise Plan") {
-            // Support both names for backward compatibility
-            if (billingCycle === "yearly") {
-                amountInPaise = 2999 * 12 * 100; // ₹2,999/mo * 12 months = ₹35,988 = 3,598,800 paise
-            } else {
-                amountInPaise = 3499 * 100; // ₹3,499/mo = 349,900 paise
-            }
-        } else {
-            return NextResponse.json({ error: "Invalid subscription plan selected." }, { status: 400 });
-        }
-
-        // Apply proration discount if upgrading from Pro to Elite
-        let prorationDiscount = 0;
-        if ((planName === "Elite Plan" || planName === "Enterprise Plan") && user.subscriptionPlan === "Pro Plan") {
-            const now = new Date();
-            const lastUpdated = user.updatedAt || user.createdAt || now;
-            const elapsedMs = now.getTime() - lastUpdated.getTime();
-            const elapsedDays = Math.max(0, Math.floor(elapsedMs / (1000 * 60 * 60 * 24)));
-            
-            const period = billingCycle === "yearly" ? 365 : 30;
-            const proPrice = billingCycle === "yearly" ? (999 * 12) : 1299;
-            
-            if (elapsedDays < period) {
-                const daysRemaining = period - elapsedDays;
-                const dailyValue = proPrice / period;
-                const remainingValue = dailyValue * daysRemaining;
-                prorationDiscount = Math.floor(remainingValue * 100);
-            }
-        }
-
-        // Subtract discount, but ensure a minimum of ₹1.00 (100 paise) for transactions
-        amountInPaise = Math.max(100, amountInPaise - prorationDiscount);
-
+        const user = await User.findOne({ identifier: session.identifier });
+        if (!user) return NextResponse.json({ error: "User not found." }, { status: 404 });
+        const amount = Math.max(100, planPrice(plan, cycle) - (plan === "Elite Plan" ? remainingCredit(user) : 0));
         const keyId = process.env.RAZORPAY_KEY_ID;
         const keySecret = process.env.RAZORPAY_KEY_SECRET;
-
-        if (!keyId || !keySecret) {
-            console.error("Razorpay Environment variables (RAZORPAY_KEY_ID / RAZORPAY_KEY_SECRET) are missing.");
-            return NextResponse.json(
-                { error: "Razorpay credentials are not configured on the server." },
-                { status: 500 }
-            );
-        }
-
-        const razorpay = new Razorpay({
-            key_id: keyId,
-            key_secret: keySecret,
+        if (!keyId || !keySecret) return NextResponse.json({ error: "Payments temporarily unavailable." }, { status: 503 });
+        const razorpay = new Razorpay({ key_id: keyId, key_secret: keySecret });
+        const order = await razorpay.orders.create({
+            amount, currency: "INR", receipt: "sub_" + crypto.randomBytes(12).toString("hex"),
+            notes: { kind: "subscription", planName: plan, billingCycle: cycle, userIdentifier: session.identifier },
         });
-
-        const options = {
-            amount: amountInPaise,
-            currency: "INR",
-            receipt: `rcpt_${Date.now()}_${Math.floor(1000 + Math.random() * 9000)}`,
-            notes: {
-                planName: planName === "Enterprise Plan" ? "Elite Plan" : planName,
-                billingCycle,
-                userIdentifier,
-            },
-        };
-
-        const order = await razorpay.orders.create(options);
-
-        return NextResponse.json({
-            success: true,
-            orderId: order.id,
-            amount: order.amount,
-            currency: order.currency,
-        });
-    } catch (error: any) {
-        console.error("Razorpay order creation error:", error);
-        return NextResponse.json(
-            { error: error.message || "Failed to create Razorpay order." },
-            { status: 500 }
-        );
+        await SubscriptionOrder.create({ orderId: order.id, accountId: String(user._id), plan, cycle, amount, currency: "INR" });
+        return NextResponse.json({ success: true, orderId: order.id, amount: order.amount, currency: order.currency });
+    } catch (error) {
+        console.error("Subscription order creation failed", error);
+        return NextResponse.json({ error: "Failed to create payment order." }, { status: 500 });
     }
 }

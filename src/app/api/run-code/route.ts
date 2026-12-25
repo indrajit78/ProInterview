@@ -41,7 +41,7 @@ export async function POST(req: NextRequest) {
             return NextResponse.json({ error: "Unauthorized access: Please sign in." }, { status: 401 });
         }
 
-        const blocked = enforceRateLimit(
+        const blocked = await enforceRateLimit(
             `run-code:${session.identifier}`,
             { limit: 40, windowMs: 15 * 60 * 1000 },
             "code execution"

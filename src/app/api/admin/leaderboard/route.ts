@@ -48,7 +48,7 @@ export async function GET() {
             planHint: "College / team plans: share org login seats and track cohort averages here.",
         });
     } catch (error: unknown) {
-        const message = error instanceof Error ? error.message : "Internal error";
+        const message = "Internal error";
         return NextResponse.json({ error: message }, { status: 500 });
     }
 }

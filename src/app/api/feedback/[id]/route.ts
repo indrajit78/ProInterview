@@ -60,7 +60,7 @@ export async function PATCH(
         });
     } catch (err: any) {
         console.error("PATCH /api/feedback/[id] error:", err);
-        return NextResponse.json({ error: err.message || "Failed to update feedback response." }, { status: 500 });
+        return NextResponse.json({ error: "Failed to update feedback response." }, { status: 500 });
     }
 }
 
@@ -97,6 +97,6 @@ export async function DELETE(
         });
     } catch (err: any) {
         console.error("DELETE /api/feedback/[id] error:", err);
-        return NextResponse.json({ error: err.message || "Failed to delete feedback entry." }, { status: 500 });
+        return NextResponse.json({ error: "Failed to delete feedback entry." }, { status: 500 });
     }
 }

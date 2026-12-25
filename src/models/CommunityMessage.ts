@@ -13,6 +13,7 @@ export interface ICommunityMessage extends Document {
     };
     attachmentUrl?: string;
     attachmentType?: string;
+    likes?: string[];
     createdAt: Date;
     updatedAt: Date;
 }
@@ -31,6 +32,7 @@ const CommunityMessageSchema: Schema<ICommunityMessage> = new Schema(
         },
         attachmentUrl: { type: String },
         attachmentType: { type: String },
+        likes: { type: [String], default: [] },
     },
     {
         timestamps: true,

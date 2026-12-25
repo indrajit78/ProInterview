@@ -1,3 +1,5 @@
+import { assertRoomAccess } from "@/utils/communityAccess";
+import { validInlineMedia, verifiedCommunityKey } from "@/utils/communityAttachments";
 import { NextRequest, NextResponse } from "next/server";
 import connectDB from "@/utils/db";
 import CommunityMessage from "@/models/CommunityMessage";
@@ -20,7 +22,7 @@ import {
     memDeleteMessages,
     memPruneExpiredAttachments,
 } from "@/utils/communityStore";
-import { rateLimit } from "@/utils/rateLimit";
+import { distributedRateLimit as rateLimit } from "@/utils/rateLimit";
 import User from "@/models/User";
 import {
     isS3Configured,
@@ -79,7 +81,6 @@ function mapMessage(
 }
 
 async function resolveAttachmentUrls(messages: any[]) {
-    if (!isS3Configured()) return messages;
     for (const m of messages) {
         await resolveAttachmentUrlSingle(m);
     }
@@ -87,87 +88,12 @@ async function resolveAttachmentUrls(messages: any[]) {
 }
 
 async function resolveAttachmentUrlSingle(m: any) {
-    if (!m || !isS3Configured()) return m;
-    if (m.attachmentUrl) {
-        const url = m.attachmentUrl;
-        if (url.startsWith("data:")) return m;
-        const keyIndex = url.indexOf("community/") !== -1 ? url.indexOf("community/") : url.indexOf("feedback/");
-        if (keyIndex !== -1) {
-            const key = url.substring(keyIndex);
-            try {
-                m.attachmentUrl = await createPresignedDownloadUrl(key, 48 * 3600);
-            } catch (err) {
-                console.warn(`Failed to sign key ${key}:`, err);
-            }
-        }
-    }
+    if (!m?.attachmentUrl) return m;
+    if (validInlineMedia(m.attachmentUrl,m.attachmentType)) return m;
+    const key=await verifiedCommunityKey(m.attachmentUrl,m.roomSlug,m.senderPublicId);
+    if (key) m.attachmentUrl=await createPresignedDownloadUrl(key,300);
+    else { delete m.attachmentUrl; delete m.attachmentType; }
     return m;
-}
-
-async function assertRoomAccess(roomSlug: string, identifier: string): Promise<
-    | { ok: true; source: "s3" | "mongo" | "memory"; roomType: "channel" | "dm" }
-    | { ok: false; status: number; error: string }
-> {
-    const cleanId = identifier.toLowerCase();
-
-    // 1. AWS S3 Access Check
-    if (isS3Configured()) {
-        try {
-            const s3Rooms = await s3GetRooms();
-            const room = s3Rooms.find((r) => r.slug === roomSlug);
-            if (!room) {
-                if (isDefaultChannelSlug(roomSlug)) {
-                    return { ok: true, source: "s3", roomType: "channel" };
-                }
-                return { ok: false, status: 404, error: "Room not found." };
-            }
-            if (room.type === "dm") {
-                const members = (room.members || []).map((m) => m.toLowerCase());
-                if (!members.includes(cleanId)) {
-                    return { ok: false, status: 403, error: "Not a member of this DM." };
-                }
-            }
-            return { ok: true, source: "s3", roomType: room.type };
-        } catch (err) {
-            console.error("S3 assertRoomAccess failed, falling back:", err);
-        }
-    }
-
-    // 2. MongoDB Fallback
-    try {
-        await connectDB();
-        const room = await CommunityRoom.findOne({ slug: roomSlug }).lean();
-        if (!room) {
-            if (isDefaultChannelSlug(roomSlug)) {
-                return { ok: true, source: "mongo", roomType: "channel" };
-            }
-            return { ok: false, status: 404, error: "Room not found." };
-        }
-        if (room.type === "dm") {
-            const members = (room.members || []).map((m) => m.toLowerCase());
-            if (!members.includes(cleanId)) {
-                return { ok: false, status: 403, error: "Not a member of this DM." };
-            }
-        }
-        return { ok: true, source: "mongo", roomType: room.type };
-    } catch {
-        memSeedChannels([...DEFAULT_COMMUNITY_CHANNELS]);
-        if (!memCanAccessRoom(roomSlug, identifier)) {
-            if (isDmSlug(roomSlug)) {
-                return {
-                    ok: false,
-                    status: 503,
-                    error: "Direct messages unavailable while the database is down.",
-                };
-            }
-            return { ok: false, status: 404, error: "Room not found." };
-        }
-        return {
-            ok: true,
-            source: "memory",
-            roomType: isDmSlug(roomSlug) ? "dm" : "channel",
-        };
-    }
 }
 
 async function pruneExpiredAttachments(roomSlug: string, source: string) {
@@ -181,16 +107,8 @@ async function pruneExpiredAttachments(roomSlug: string, source: string) {
             let changed = false;
             for (const m of rawMessages) {
                 if (m.attachmentUrl && now - Date.parse(m.createdAt) > limitMs) {
-                    const url = m.attachmentUrl;
-                    const keyIndex = url.indexOf("community/") !== -1 ? url.indexOf("community/") : url.indexOf("feedback/");
-                    if (keyIndex !== -1) {
-                        const key = url.substring(keyIndex);
-                        try {
-                            await deleteObject(key);
-                        } catch (s3Err) {
-                            console.warn(`S3 prune failed for key ${key}:`, s3Err);
-                        }
-                    }
+                    const key = await verifiedCommunityKey(m.attachmentUrl, roomSlug, presencePublicId(m.senderId));
+                    if (key) await deleteObject(key);
                     m.attachmentUrl = undefined;
                     m.attachmentType = undefined;
                     changed = true;
@@ -212,16 +130,8 @@ async function pruneExpiredAttachments(roomSlug: string, source: string) {
             if (expiredMsgs.length > 0) {
                 for (const m of expiredMsgs) {
                     if (m.attachmentUrl) {
-                        const url = m.attachmentUrl;
-                        const keyIndex = url.indexOf("community/") !== -1 ? url.indexOf("community/") : url.indexOf("feedback/");
-                        if (keyIndex !== -1) {
-                            const key = url.substring(keyIndex);
-                            try {
-                                await deleteObject(key);
-                            } catch (s3Err) {
-                                console.warn(`S3 prune failed for key ${key}:`, s3Err);
-                            }
-                        }
+                        const key = await verifiedCommunityKey(m.attachmentUrl, roomSlug, presencePublicId(m.senderId));
+                    if (key) await deleteObject(key);
                     }
                 }
                 await CommunityMessage.updateMany(
@@ -334,7 +244,7 @@ export async function GET(req: NextRequest) {
             source: "mongo",
         });
     } catch (error: unknown) {
-        const message = error instanceof Error ? error.message : "Failed to load messages";
+        const message = "Failed to load messages";
         return NextResponse.json({ error: message }, { status: 500 });
     }
 }
@@ -346,7 +256,7 @@ export async function POST(req: NextRequest) {
             return NextResponse.json({ error: "Sign in to chat with the community." }, { status: 401 });
         }
 
-        const rl = rateLimit(`community-msg:${session.identifier}`, { limit: 60, windowMs: 5 * 60 * 1000 });
+        const rl = await rateLimit(`community-msg:${session.identifier}`, { limit: 60, windowMs: 5 * 60 * 1000 });
         if (!rl.allowed) {
             return NextResponse.json(
                 { error: `Slow down — retry in ${rl.retryAfterSec}s.` },
@@ -377,6 +287,7 @@ export async function POST(req: NextRequest) {
             return NextResponse.json({ error: access.error }, { status: access.status });
         }
 
+        if (attachmentUrl && !(validInlineMedia(attachmentUrl,attachmentType) && !isS3Configured()) && !await verifiedCommunityKey(attachmentUrl,roomSlug,presencePublicId(session.identifier),session.accountId,attachmentType)) return NextResponse.json({error:"Invalid or unowned attachment"},{status:400});
         let displayName = sanitizeDisplayName(session.identifier.split("@")[0] || "Student");
 
         // 1. AWS S3 Path
@@ -514,7 +425,7 @@ export async function POST(req: NextRequest) {
             source: "memory",
         });
     } catch (error: unknown) {
-        const message = error instanceof Error ? error.message : "Failed to send message";
+        const message = "Failed to send message";
         return NextResponse.json({ error: message }, { status: 500 });
     }
 }
@@ -567,7 +478,7 @@ export async function DELETE(req: NextRequest) {
 
         return NextResponse.json({ error: "Messages not found or insufficient permissions to delete." }, { status: 403 });
     } catch (error: unknown) {
-        const message = error instanceof Error ? error.message : "Failed to delete message";
+        const message = "Failed to delete message";
         return NextResponse.json({ error: message }, { status: 500 });
     }
 }

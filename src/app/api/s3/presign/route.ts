@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getVerifiedSession } from "@/utils/auth";
-import { rateLimit } from "@/utils/rateLimit";
+import { distributedRateLimit as rateLimit } from "@/utils/rateLimit";
 import { jsonError } from "@/utils/http";
 import {
     buildObjectKey,
@@ -54,7 +54,7 @@ export async function POST(req: NextRequest) {
             );
         }
 
-        const rl = rateLimit(`s3-presign:${session.identifier}`, { limit: 40, windowMs: 15 * 60 * 1000 });
+        const rl = await rateLimit(`s3-presign:${session.identifier}`, { limit: 40, windowMs: 15 * 60 * 1000 });
         if (!rl.allowed) {
             return NextResponse.json(
                 { error: `Rate limited. Retry in ${rl.retryAfterSec}s.` },
@@ -64,6 +64,8 @@ export async function POST(req: NextRequest) {
 
         const body = await req.json();
         const prefix = body?.prefix as S3Prefix;
+        const contentLength = body?.size;
+        if(!Number.isSafeInteger(contentLength) || contentLength <= 0 || contentLength > 15_000_000) return NextResponse.json({error:"Upload must be between 1 byte and 15 MB"},{status:413});
         const filename = typeof body?.filename === "string" ? body.filename : "file";
         const contentType =
             typeof body?.contentType === "string" ? body.contentType : "application/octet-stream";
@@ -79,8 +81,8 @@ export async function POST(req: NextRequest) {
             return NextResponse.json({ error: `Unsupported content type: ${contentType}` }, { status: 400 });
         }
 
-        const key = buildObjectKey(prefix, session.identifier, filename);
-        const signed = await createPresignedUploadUrl({ key, contentType });
+        const key = buildObjectKey(prefix, session.accountId, filename);
+        const signed = await createPresignedUploadUrl({ key, contentType, contentLength });
 
         return NextResponse.json({
             configured: true,

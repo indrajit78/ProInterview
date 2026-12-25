@@ -91,8 +91,7 @@ export async function GET(req: NextRequest, ctx: Ctx) {
         });
     } catch (error: any) {
         return NextResponse.json(
-            { error: error?.message || "Failed to load folder files" },
-            { status: 500 }
+            { error: "Failed to load folder files" }, { status: 500 }
         );
     }
 }

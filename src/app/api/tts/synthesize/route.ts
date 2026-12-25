@@ -1,3 +1,6 @@
+import { getVerifiedSession } from "@/utils/auth";
+import { enforceRateLimit } from "@/utils/http";
+import { checkAndIncrementUsage } from "@/utils/usageMeter";
 import { NextRequest, NextResponse } from "next/server";
 import { spawn } from "child_process";
 import fs from "fs";
@@ -149,7 +152,11 @@ function generateFallbackVisemes(text: string, durationSec: number): Array<{ vis
 export async function POST(req: NextRequest) {
     try {
         const body: SynthesizeRequestBody = await req.json().catch(() => ({}));
-        const rawText = body.text || "";
+        const session = await getVerifiedSession(req);
+        const blocked = await enforceRateLimit("tts:"+(session?.accountId || "guest"), {limit:30,windowMs:60000},"speech");
+        if (blocked) return blocked;
+        if (typeof body.text !== "string" || body.text.length>3000) return NextResponse.json({error:"Invalid text length"},{status:400});
+        const rawText = body.text;
         const cleanText = rawText
             .replace(/\[MODE:(?:CHAT|CODE|DRAW)\]/gi, "")
             .replace(/\[TERMINATE\]/gi, "")
@@ -159,7 +166,7 @@ export async function POST(req: NextRequest) {
             return NextResponse.json({ error: "Text cannot be empty" }, { status: 400 });
         }
 
-        const speed = typeof body.speed === "number" ? body.speed : 1.0;
+        const speed = typeof body.speed === "number" && Number.isFinite(body.speed) ? Math.max(0.5,Math.min(2,body.speed)) : 1.0;
 
         // 1. Primary dedicated engine: Standalone Piper TTS Microservice
         try {
@@ -228,7 +235,7 @@ export async function POST(req: NextRequest) {
         }
 
         // 3. Cloud neural fallback: Sarvam AI TTS (if configured in production/cloud)
-        if (getSarvamKey()) {
+        if (getSarvamKey() && session && (await checkAndIncrementUsage(session.identifier,"sarvam")).allowed) {
             try {
                 const sarvamRes = await sarvamTextToSpeech(cleanText, "en-IN");
                 if (sarvamRes?.audioBase64) {

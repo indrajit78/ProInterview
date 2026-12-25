@@ -52,7 +52,7 @@ export async function GET(req: NextRequest) {
             count: online.length,
         });
     } catch (error: unknown) {
-        const message = error instanceof Error ? error.message : "Failed to load presence";
+        const message = "Failed to load presence";
         return NextResponse.json({ error: message }, { status: 500 });
     }
 }
@@ -81,7 +81,7 @@ export async function POST(req: NextRequest) {
 
         return NextResponse.json({ ok: true, publicId, displayName });
     } catch (error: unknown) {
-        const message = error instanceof Error ? error.message : "Failed to update presence";
+        const message = "Failed to update presence";
         return NextResponse.json({ error: message }, { status: 500 });
     }
 }

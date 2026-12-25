@@ -46,8 +46,7 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ success: true });
     } catch (error: any) {
         return NextResponse.json(
-            { error: error?.message || "Failed to update labs visibility configuration" },
-            { status: 500 }
+            { error: "Failed to update labs visibility configuration" }, { status: 500 }
         );
     }
 }

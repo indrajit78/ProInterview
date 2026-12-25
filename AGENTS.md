@@ -34,7 +34,7 @@ Additional optional feature keys (all fail gracefully / fall back when unset —
 
 | Task | Command |
 |------|---------|
-| Install deps | `npm install` |
+| Install deps | `npm ci` |
 | Dev server | `npm run dev` → http://localhost:3000 |
 | Unit tests | `npm test` (Vitest; no external services) |
 | Lint | `npm run lint` (ESLint via `eslint.config.mjs` / `eslint-config-next` flat config) |
@@ -49,7 +49,7 @@ CI runs `npm test`, then `npm run lint` (non-blocking — `continue-on-error: tr
 - Public pages that work without auth: `/`, `/labs`, `/coding-lab`, `/community`, `/login`.
 - `/api/run-code` and several other APIs require authentication.
 - Community chat falls back to an in-memory store when MongoDB is unavailable.
-- Node 18+ required; CI uses Node 20.
+- Node 24 and npm 11 are required; CI and Amplify use the version pinned in .nvmrc and npm@11.21.3. Run npm ci at the repository root to install both workspaces.
 
 <!-- BEGIN:nextjs-agent-rules -->
 

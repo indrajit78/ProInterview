@@ -1,3 +1,4 @@
+import { ownerStorageSegment, uniqueUploadKey } from "@/utils/storageKeys";
 import {
     S3Client,
     PutObjectCommand,
@@ -35,13 +36,13 @@ export function isS3Configured(): boolean {
 }
 
 export function getS3Bucket(): string {
-    const bucket = env("S3_BUCKET");
+    const bucket = env("S3_BUCKET") || env("AWS_S3_BUCKET");
     if (!bucket) throw new Error("S3_BUCKET is not configured");
     return bucket;
 }
 
 export function getS3Region(): string {
-    return env("S3_REGION") || "ap-south-1";
+    return env("S3_REGION") || env("AWS_REGION") || "ap-south-1";
 }
 
 let cachedClient: S3Client | null = null;
@@ -49,8 +50,8 @@ let cachedClient: S3Client | null = null;
 export function getS3Client(): S3Client {
     if (cachedClient) return cachedClient;
     const region = getS3Region();
-    const accessKeyId = env("S3_ACCESS_KEY_ID");
-    const secretAccessKey = env("S3_SECRET_ACCESS_KEY");
+    const accessKeyId = env("S3_ACCESS_KEY_ID") || env("AWS_ACCESS_KEY_ID");
+    const secretAccessKey = env("S3_SECRET_ACCESS_KEY") || env("AWS_SECRET_ACCESS_KEY");
     cachedClient = new S3Client({
         region,
         ...(accessKeyId && secretAccessKey
@@ -60,19 +61,8 @@ export function getS3Client(): S3Client {
     return cachedClient;
 }
 
-function sanitizeFilename(name: string): string {
-    return name.replace(/[^a-zA-Z0-9._-]+/g, "_").slice(0, 120) || "file";
-}
-
-export function buildObjectKey(
-    prefix: S3Prefix,
-    userIdentifier: string,
-    filename: string
-): string {
-    const safeUser = sanitizeFilename(userIdentifier).slice(0, 80);
-    const safeName = sanitizeFilename(filename);
-    const stamp = Date.now();
-    return `${prefix}/${safeUser}/${stamp}-${safeName}`;
+export function buildObjectKey(prefix: S3Prefix, accountId: string, filename: string): string {
+    return uniqueUploadKey(prefix, accountId, filename);
 }
 
 export function publicObjectUrl(key: string): string {
@@ -105,6 +95,7 @@ export async function uploadBuffer(opts: {
 export async function createPresignedUploadUrl(opts: {
     key: string;
     contentType: string;
+    contentLength: number;
     expiresInSec?: number;
 }): Promise<{ uploadUrl: string; key: string; bucket: string; publicUrl: string; expiresIn: number }> {
     const bucket = getS3Bucket();
@@ -113,8 +104,9 @@ export async function createPresignedUploadUrl(opts: {
         Bucket: bucket,
         Key: opts.key,
         ContentType: opts.contentType,
+        ContentLength: opts.contentLength,
     });
-    const uploadUrl = await getSignedUrl(getS3Client(), command, { expiresIn });
+    const uploadUrl = await getSignedUrl(getS3Client(), command, { expiresIn, signableHeaders: new Set(["content-length", "content-type"]) });
     return {
         uploadUrl,
         key: opts.key,
@@ -203,42 +195,42 @@ export async function pingS3(): Promise<{ ok: boolean; bucket: string; region: s
 }
 
 export function getS3ProfileKey(identifier: string): string {
-    const safeUser = identifier.replace(/[^a-zA-Z0-9._-]+/g, "_").slice(0, 80);
+    const safeUser = ownerStorageSegment(identifier);
     return `profiles/${safeUser}/profile_data.json`;
 }
 
 export function getLegacyS3ProfileKey(identifier: string): string {
-    const safeUser = identifier.replace(/[^a-zA-Z0-9._-]+/g, "_").slice(0, 80);
+    const safeUser = ownerStorageSegment(identifier);
     return `profile_details/${safeUser}/info.json`;
 }
 
 export function getS3ResumesKey(identifier: string): string {
-    const safeUser = identifier.replace(/[^a-zA-Z0-9._-]+/g, "_").slice(0, 80);
+    const safeUser = ownerStorageSegment(identifier);
     return `resumes/${safeUser}/saved_resumes.json`;
 }
 
 export function getLegacyS3ResumesKey(identifier: string): string {
-    const safeUser = identifier.replace(/[^a-zA-Z0-9._-]+/g, "_").slice(0, 80);
+    const safeUser = ownerStorageSegment(identifier);
     return `resume_builder_resumes/${safeUser}/saved_resumes.json`;
 }
 
 export function getS3SessionsKey(identifier: string): string {
-    const safeUser = identifier.replace(/[^a-zA-Z0-9._-]+/g, "_").slice(0, 80);
+    const safeUser = ownerStorageSegment(identifier);
     return `interview_history_and_performance_records/${safeUser}/session_data.json`;
 }
 
 export function getLegacyS3SessionsKey(identifier: string): string {
-    const safeUser = identifier.replace(/[^a-zA-Z0-9._-]+/g, "_").slice(0, 80);
+    const safeUser = ownerStorageSegment(identifier);
     return `sessions/${safeUser}/session_data.json`;
 }
 
 export function getS3FilmRoomKey(identifier: string, timestamp: number): string {
-    const safeUser = identifier.replace(/[^a-zA-Z0-9._-]+/g, "_").slice(0, 80);
+    const safeUser = ownerStorageSegment(identifier);
     return `interview_history_and_performance_records/${safeUser}/film_room_${timestamp}.json`;
 }
 
 export function getS3PrepPacksKey(identifier: string): string {
-    const safeUser = identifier.replace(/[^a-zA-Z0-9._-]+/g, "_").slice(0, 80);
+    const safeUser = ownerStorageSegment(identifier);
     return `prep-packs/${safeUser}/pack_data.json`;
 }
 
@@ -248,25 +240,26 @@ export function getS3ScorecardKey(shareId: string): string {
 }
 
 export function getS3SyntheticKey(identifier: string, fileId: string): string {
-    const safeUser = identifier.replace(/[^a-zA-Z0-9._-]+/g, "_").slice(0, 80);
+    const safeUser = ownerStorageSegment(identifier);
     const safeFile = fileId.replace(/[^a-zA-Z0-9._-]+/g, "_").slice(0, 80);
     return `synthetic/${safeUser}/${safeFile}.json`;
 }
 
 export async function listS3Objects(prefix: string, delimiter?: string): Promise<{ contents: string[]; commonPrefixes: string[] }> {
     const bucket = getS3Bucket();
-    const command = new ListObjectsV2Command({
-        Bucket: bucket,
-        Prefix: prefix,
-        Delimiter: delimiter,
-    });
-    const response = await getS3Client().send(command);
-    const contents = (response.Contents || []).map(obj => obj.Key).filter((key): key is string => !!key);
-    const commonPrefixes = (response.CommonPrefixes || []).map(cp => cp.Prefix).filter((p): p is string => !!p);
+    const contents: string[] = [];
+    const commonPrefixes: string[] = [];
+    let token: string | undefined;
+    do {
+        const page = await getS3Client().send(new ListObjectsV2Command({ Bucket: bucket, Prefix: prefix, Delimiter: delimiter, ContinuationToken: token }));
+        contents.push(...(page.Contents || []).flatMap(obj => obj.Key ? [obj.Key] : []));
+        commonPrefixes.push(...(page.CommonPrefixes || []).flatMap(cp => cp.Prefix ? [cp.Prefix] : []));
+        token = page.IsTruncated ? page.NextContinuationToken : undefined;
+    } while (token);
     return { contents, commonPrefixes };
 }
 
-export async function createPresignedDownloadUrl(key: string, expiresInSec = 48 * 3600): Promise<string> {
+export async function createPresignedDownloadUrl(key: string, expiresInSec = 300): Promise<string> {
     const bucket = getS3Bucket();
     const command = new GetObjectCommand({
         Bucket: bucket,
@@ -277,30 +270,19 @@ export async function createPresignedDownloadUrl(key: string, expiresInSec = 48 
 
 export async function listS3ObjectsWithDetails(prefix: string): Promise<{ key: string; lastModified?: Date; size?: number }[]> {
     const bucket = getS3Bucket();
-    const command = new ListObjectsV2Command({
-        Bucket: bucket,
-        Prefix: prefix,
-    });
-    const response = await getS3Client().send(command);
-    return (response.Contents || [])
-        .map(obj => ({
-            key: obj.Key || "",
-            lastModified: obj.LastModified,
-            size: obj.Size,
-        }))
-        .filter(obj => !!obj.key);
+    const result: { key: string; lastModified?: Date; size?: number }[] = [];
+    let token: string | undefined;
+    do {
+        const page = await getS3Client().send(new ListObjectsV2Command({ Bucket: bucket, Prefix: prefix, ContinuationToken: token }));
+        for (const obj of page.Contents || []) if (obj.Key) result.push({ key: obj.Key, lastModified: obj.LastModified, size: obj.Size });
+        token = page.IsTruncated ? page.NextContinuationToken : undefined;
+    } while (token);
+    return result;
 }
 
 export async function deleteS3ObjectsBulk(keys: string[]): Promise<void> {
-    if (keys.length === 0) return;
-    const bucket = getS3Bucket();
-    const command = new DeleteObjectsCommand({
-        Bucket: bucket,
-        Delete: {
-            Objects: keys.map(k => ({ Key: k })),
-            Quiet: true,
-        },
-    });
-    await getS3Client().send(command);
+    for (let i = 0; i < keys.length; i += 1000) {
+        const response = await getS3Client().send(new DeleteObjectsCommand({ Bucket: getS3Bucket(), Delete: { Objects: keys.slice(i, i + 1000).map(Key => ({ Key })), Quiet: true } }));
+        if (response.Errors?.length) throw new Error("Some S3 objects could not be deleted");
+    }
 }
-

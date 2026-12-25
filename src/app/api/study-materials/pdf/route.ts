@@ -44,8 +44,7 @@ export async function GET(req: NextRequest) {
         }
     } catch (error: any) {
         return NextResponse.json(
-            { error: error?.message || "Failed to stream S3 PDF file" },
-            { status: 500 }
+            { error: "Failed to stream S3 PDF file" }, { status: 500 }
         );
     }
 }

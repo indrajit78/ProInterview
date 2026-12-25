@@ -80,7 +80,7 @@ export async function GET(req: NextRequest) {
         });
     } catch (error: unknown) {
         console.error("DB init error:", error);
-        const message = error instanceof Error ? error.message : "Internal server error";
+        const message = "Internal server error";
         return NextResponse.json({ error: message }, { status: 500 });
     }
 }

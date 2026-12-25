@@ -192,6 +192,6 @@ Respond ONLY with a valid JSON block matching this structure. Do not write any m
         return NextResponse.json(parsedData);
     } catch (error: any) {
         console.error("Roadmap Generation Error:", error);
-        return NextResponse.json({ error: error.message || "Failed to generate roadmap" }, { status: 500 });
+        return NextResponse.json({ error: "Failed to generate roadmap" }, { status: 500 });
     }
 }

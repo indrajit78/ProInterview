@@ -28,7 +28,7 @@ export async function POST(req: NextRequest) {
             return NextResponse.json({ error: "Unauthorized access: Please sign in." }, { status: 401 });
         }
 
-        const blocked = enforceRateLimit(
+        const blocked = await enforceRateLimit(
             `analyze-interview:${session.identifier}`,
             { limit: 20, windowMs: 15 * 60 * 1000 },
             "interview analysis"

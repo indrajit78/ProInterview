@@ -3,8 +3,7 @@ import connectDB from "@/utils/db";
 import User from "@/models/User";
 import OrgAdmin from "@/models/OrgAdmin";
 import OrgEmployee from "@/models/OrgEmployee";
-import { getVerifiedSession, createToken } from "@/utils/auth";
-import type { AccountType } from "@/types/auth";
+import { getVerifiedSession, getRequestSessionToken } from "@/utils/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -13,11 +12,11 @@ async function findAccountByType(rawIdentifier: string, accountType: string) {
     const filter = { $or: [{ identifier: id }, { identifier: id.toLowerCase() }] };
     switch (accountType) {
         case "admin":
-            return { account: await OrgAdmin.findOne(filter), isOrganization: true, orgRole: "admin" as AccountType };
+            return { account: await OrgAdmin.findOne(filter), isOrganization: true, orgRole: "admin" as const };
         case "employee":
-            return { account: await OrgEmployee.findOne(filter), isOrganization: true, orgRole: "employee" as AccountType };
+            return { account: await OrgEmployee.findOne(filter), isOrganization: true, orgRole: "employee" as const };
         default:
-            return { account: await User.findOne(filter), isOrganization: false, orgRole: "user" as AccountType };
+            return { account: await User.findOne(filter), isOrganization: false, orgRole: "user" as const };
     }
 }
 
@@ -35,11 +34,7 @@ export async function GET(req: NextRequest) {
             return NextResponse.json({ authenticated: false, error: "Account not found" }, { status: 404 });
         }
 
-        const token = createToken({
-            identifier: account.identifier,
-            role: (orgRole || "user") as AccountType,
-            isOrganization
-        });
+        const token = await getRequestSessionToken(req);
 
         return NextResponse.json({
             authenticated: true,

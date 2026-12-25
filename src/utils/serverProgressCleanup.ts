@@ -8,7 +8,7 @@ export const DEFAULT_PROGRESS_RETENTION_DAYS = 30;
  * Server-side auto-cleanup for interview sessions, mock assessments, and S3 Film Room files.
  * Prunes records older than retentionDays (default 30 days).
  */
-export async function runProgressAutoCleanup(identifier: string, retentionDays = DEFAULT_PROGRESS_RETENTION_DAYS) {
+export async function runProgressAutoCleanup(identifier: string, retentionDays = DEFAULT_PROGRESS_RETENTION_DAYS, accountId?: string) {
     if (!identifier || retentionDays <= 0) return { prunedSessions: 0, prunedMocks: 0, prunedS3: 0 };
     
     try {
@@ -26,8 +26,8 @@ export async function runProgressAutoCleanup(identifier: string, retentionDays =
             const timestamp = s?.timestamp ? Number(s.timestamp) : 0;
             if (timestamp > 0 && timestamp < cutoffTime) {
                 prunedSessions++;
-                if (isS3Configured()) {
-                    const s3Key = getS3FilmRoomKey(identifier, timestamp);
+                if (isS3Configured() && accountId) {
+                    const s3Key = getS3FilmRoomKey(accountId, timestamp);
                     deleteObject(s3Key).catch(() => {});
                     prunedS3++;
                 }

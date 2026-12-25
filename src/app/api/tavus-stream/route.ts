@@ -1,38 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getVerifiedSession } from "@/utils/auth";
 
-async function endActiveConversations(apiKey: string) {
-    try {
-        console.log("Cleaning up active Tavus conversations...");
-        const listRes = await fetch("https://tavusapi.com/v2/conversations", {
-            method: "GET",
-            headers: { "x-api-key": apiKey }
-        });
-        if (!listRes.ok) return;
-        const listData = await listRes.json();
-        const conversations = listData.data || listData.conversations || [];
-        for (const item of conversations) {
-            const id = item.conversation_id || item.id;
-            const status = item.status;
-            if (id && status !== "ended" && status !== "failed") {
-                console.log(`Ending active Tavus conversation ${id}...`);
-                await fetch(`https://tavusapi.com/v2/conversations/${id}/end`, {
-                    method: "POST",
-                    headers: { "x-api-key": apiKey }
-                }).catch(() => {});
-            }
-        }
-    } catch (e) {
-        console.warn("Failed to cleanup active Tavus conversations:", e);
-    }
-}
+import Resource from "@/models/OwnedProviderResource";
+import { enforceRateLimit } from "@/utils/http";
 
 async function endTavusConversation(apiKey: string, conversationId: string) {
-    console.log(`Explicitly ending Tavus conversation ${conversationId}...`);
-    await fetch(`https://tavusapi.com/v2/conversations/${conversationId}/end`, {
-        method: "POST",
-        headers: { "x-api-key": apiKey }
-    }).catch(() => {});
+    const response=await fetch("https://tavusapi.com/v2/conversations/"+encodeURIComponent(conversationId)+"/end", {method:"POST",headers:{"x-api-key":apiKey},signal:AbortSignal.timeout(10000)});
+    if (!response.ok) throw new Error("Unable to end conversation");
 }
 
 export const ALLOWED_TAVUS_REPLICAS = [
@@ -60,16 +34,15 @@ export async function POST(req: NextRequest) {
         }
 
         if (action === "end") {
-            if (conversation_id) {
-                await endTavusConversation(apiKey, conversation_id);
-            } else {
-                await endActiveConversations(apiKey);
-            }
+            if (typeof conversation_id !== "string" || !await Resource.exists({kind:"tavus",resourceId:conversation_id,accountId:session.accountId})) return NextResponse.json({error:"Conversation not found"},{status:404});
+            await endTavusConversation(apiKey, conversation_id);
+            await Resource.deleteOne({kind:"tavus",resourceId:conversation_id,accountId:session.accountId});
             return NextResponse.json({ success: true });
         }
 
         if (action === "create") {
-            console.log("Tavus Stream: Creating new conversation session...");
+            const blocked=await enforceRateLimit("tavus-create:"+session.accountId,{limit:5,windowMs:3600000},"avatar sessions");
+            if(blocked)return blocked;
             
             const requestedReplica = body.replica_id || body.face_id;
             let faceId: string;
@@ -130,39 +103,10 @@ export async function POST(req: NextRequest) {
                 body: JSON.stringify(payload)
             });
 
-            // If maximum concurrent conversations limit hit, end active conversations and retry
-            if (!res.ok) {
-                let errText = await res.text();
-                if (errText.includes("maximum concurrent conversations") || res.status === 400) {
-                    console.warn("Max concurrent conversations reached. Cleaning up previous sessions and retrying...");
-                    await endActiveConversations(apiKey);
-                    await new Promise(resolve => setTimeout(resolve, 800));
-
-                    res = await fetch("https://tavusapi.com/v2/conversations", {
-                        method: "POST",
-                        headers: {
-                            "Content-Type": "application/json",
-                            "x-api-key": apiKey,
-                        },
-                        body: JSON.stringify(payload)
-                    });
-
-                    if (!res.ok) {
-                        errText = await res.text();
-                    }
-                }
-                
-                if (!res.ok) {
-                    if (res.status === 402 || errText.includes("out of conversational credits") || errText.includes("credits")) {
-                        return NextResponse.json({
-                            error: "Your Tavus account is out of conversational credits. Please top up your Tavus credits at tavus.io or use the built-in SVG avatar."
-                        }, { status: 402 });
-                    }
-                    throw new Error(`Tavus conversations POST returned status ${res.status}: ${errText}`);
-                }
-            }
-
+            if (!res.ok) return NextResponse.json({error:"Avatar service unavailable or capacity reached"},{status:503});
             const data = await res.json();
+            if(typeof data.conversation_id !== "string") throw new Error("Missing conversation ID");
+            try { await Resource.create({kind:"tavus",resourceId:data.conversation_id,accountId:session.accountId}); } catch(error) { await endTavusConversation(apiKey,data.conversation_id).catch(()=>{}); throw error; }
             console.log("Tavus Stream: Session created successfully with conversation ID:", data.conversation_id);
             return NextResponse.json({
                 conversation_url: data.conversation_url,
@@ -175,7 +119,7 @@ export async function POST(req: NextRequest) {
     } catch (err: any) {
         console.error("Error in /api/tavus-stream:", err);
         return NextResponse.json(
-            { error: err.message || "An error occurred while communicating with the Tavus Stream API." },
+            { error: "An error occurred while communicating with the Tavus Stream API." },
             { status: 500 }
         );
     }

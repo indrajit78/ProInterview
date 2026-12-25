@@ -128,12 +128,11 @@ export function installGlobalAuthFetchInterceptor(): void {
             urlStr = (input as any).url;
         }
 
-        const isInternalApi =
-            urlStr.startsWith("/api/") ||
-            (urlStr.includes("/api/") &&
-                (urlStr.startsWith(window.location.origin) ||
-                    urlStr.startsWith("http://localhost") ||
-                    urlStr.startsWith("http://127.0.0.1")));
+        let isInternalApi = false;
+        try {
+            const target = new URL(urlStr, window.location.origin);
+            isInternalApi = target.origin === window.location.origin && target.pathname.startsWith("/api/");
+        } catch {}
 
         if (isInternalApi) {
             let token: string | null = null;
@@ -146,7 +145,7 @@ export function installGlobalAuthFetchInterceptor(): void {
                 ...init,
             };
 
-            const headers = new Headers(init?.headers || {});
+            const headers = new Headers(init?.headers || (input instanceof Request ? input.headers : {}));
             if (token) {
                 if (!headers.has("authorization") && !headers.has("Authorization")) {
                     headers.set("Authorization", `Bearer ${token}`);

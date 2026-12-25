@@ -12,6 +12,8 @@ export interface IUser extends Document {
     isVerified: boolean;
     createdAt: Date;
     updatedAt: Date;
+    appliedSubscriptionOrders?: string[];
+    otpPurpose?: "login" | "register" | "forgot_password";
     otpCode?: string;
     otpExpires?: Date;
 }
@@ -27,6 +29,8 @@ const UserSchema: Schema<IUser> = new Schema(
         subscriptionStartedAt: { type: Date, default: null },
         subscriptionExpiresAt: { type: Date, default: null },
         isVerified: { type: Boolean, default: false },
+        appliedSubscriptionOrders: { type: [String], default: [] },
+        otpPurpose: { type: String, enum: ["login", "register", "forgot_password"] },
         otpCode: { type: String },
         otpExpires: { type: Date },
     },

@@ -37,8 +37,7 @@ export async function GET(req: NextRequest) {
         }
     } catch (error: any) {
         return NextResponse.json(
-            { error: error?.message || "Failed to retrieve study materials" },
-            { status: 500 }
+            { error: "Failed to retrieve study materials" }, { status: 500 }
         );
     }
 }

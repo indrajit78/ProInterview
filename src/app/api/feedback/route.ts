@@ -69,7 +69,7 @@ export async function POST(req: NextRequest) {
         }, { status: 201 });
     } catch (err: any) {
         console.error("POST /api/feedback error:", err);
-        return NextResponse.json({ error: err.message || "Failed to submit feedback." }, { status: 500 });
+        return NextResponse.json({ error: "Failed to submit feedback." }, { status: 500 });
     }
 }
 
@@ -155,6 +155,6 @@ export async function GET(req: NextRequest) {
         });
     } catch (err: any) {
         console.error("GET /api/feedback error:", err);
-        return NextResponse.json({ error: err.message || "Failed to fetch feedback." }, { status: 500 });
+        return NextResponse.json({ error: "Failed to fetch feedback." }, { status: 500 });
     }
 }

@@ -15,8 +15,7 @@ export async function GET() {
         return NextResponse.json({ features: map });
     } catch (error: any) {
         return NextResponse.json(
-            { error: error?.message || "Failed to load public tier feature mappings" },
-            { status: 500 }
+            { error: "Failed to load public tier feature mappings" }, { status: 500 }
         );
     }
 }

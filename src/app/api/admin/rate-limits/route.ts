@@ -31,8 +31,7 @@ export async function GET(req: NextRequest) {
         return NextResponse.json({ configs });
     } catch (error: any) {
         return NextResponse.json(
-            { error: error?.message || "Failed to load rate limit configurations" },
-            { status: 500 }
+            { error: "Failed to load rate limit configurations" }, { status: 500 }
         );
     }
 }
@@ -76,8 +75,7 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ success: true, config: updated });
     } catch (error: any) {
         return NextResponse.json(
-            { error: error?.message || "Failed to update rate limit configuration" },
-            { status: 500 }
+            { error: "Failed to update rate limit configuration" }, { status: 500 }
         );
     }
 }

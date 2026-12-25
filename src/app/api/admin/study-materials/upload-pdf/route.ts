@@ -73,8 +73,7 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ success: true, key });
     } catch (error: any) {
         return NextResponse.json(
-            { error: error?.message || "Failed to upload S3 PDF file" },
-            { status: 500 }
+            { error: "Failed to upload S3 PDF file" }, { status: 500 }
         );
     }
 }
@@ -145,8 +144,7 @@ export async function DELETE(req: NextRequest) {
         return NextResponse.json({ success: true });
     } catch (error: any) {
         return NextResponse.json(
-            { error: error?.message || "Failed to delete S3 PDF file" },
-            { status: 500 }
+            { error: "Failed to delete S3 PDF file" }, { status: 500 }
         );
     }
 }

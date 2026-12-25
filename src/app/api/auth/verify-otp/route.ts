@@ -3,9 +3,9 @@ import connectDB from "@/utils/db";
 import User from "@/models/User";
 import OrgAdmin from "@/models/OrgAdmin";
 import OrgEmployee from "@/models/OrgEmployee";
-import { setSessionCookie, createToken, shouldSetSecureCookie } from "@/utils/auth";
-import { verifyOtp } from "@/utils/otp";
-import { rateLimit } from "@/utils/rateLimit";
+import { setSessionCookie, sessionDurationSeconds, shouldSetSecureCookie } from "@/utils/auth";
+import { verifyOtp, validAccountType } from "@/utils/otp";
+import { distributedRateLimit as rateLimit } from "@/utils/rateLimit";
 import type { AccountType, AuthFlowType } from "@/types/auth";
 
 /**
@@ -35,11 +35,11 @@ export async function POST(req: NextRequest) {
             isPwa?: boolean;
         };
 
-        if (!identifier || !otp || !flowType) {
+        if (typeof identifier !== "string" || !identifier.trim() || identifier.length > 254 || typeof otp !== "string" || !/^\d{6}$/.test(otp) || !validAccountType(accountType) || !["login", "register", "forgot_password"].includes(flowType || "")) {
             return NextResponse.json({ error: "Missing required verification fields." }, { status: 400 });
         }
 
-        const rl = rateLimit(`verify-otp:${identifier.toLowerCase()}`, { limit: 10, windowMs: 15 * 60 * 1000 });
+        const rl = await rateLimit(`verify-otp:${identifier.toLowerCase()}`, { limit: 10, windowMs: 15 * 60 * 1000 });
         if (!rl.allowed) {
             return NextResponse.json(
                 { error: `Too many verification attempts. Try again in ${rl.retryAfterSec}s.` },
@@ -59,6 +59,7 @@ export async function POST(req: NextRequest) {
             return NextResponse.json({ error: "Verification code has expired. Please request a new one." }, { status: 400 });
         }
 
+        if (account.otpPurpose !== flowType) return NextResponse.json({ error: "Verification code does not match this flow." }, { status: 400 });
         const otpValid = await verifyOtp(otp, account.otpCode);
         if (!otpValid) {
             return NextResponse.json({ error: "Invalid verification code." }, { status: 400 });
@@ -66,22 +67,23 @@ export async function POST(req: NextRequest) {
 
         // If login or register flow, verify and clear OTP
         if (flowType === "register" || flowType === "login") {
+            const Model = orgRole === "admin" ? OrgAdmin : orgRole === "employee" ? OrgEmployee : User;
+            const consumed = await (Model as typeof User).updateOne(
+                { _id: account._id, otpCode: account.otpCode, otpPurpose: flowType, otpExpires: { $gt: new Date() } },
+                { $set: { isVerified: true, ...(orgRole !== "user" ? { isOnline: true, lastActive: new Date() } : {}) }, $unset: { otpCode: "", otpExpires: "", otpPurpose: "" } }
+            );
+            if (!consumed.modifiedCount) return NextResponse.json({ error: "Verification code expired or already used." }, { status: 400 });
             account.isVerified = true;
-            account.otpCode = undefined;
-            account.otpExpires = undefined;
-            if (accountType === "admin" || accountType === "employee") {
-                (account as { isOnline?: boolean; lastActive?: Date }).isOnline = true;
-                (account as { isOnline?: boolean; lastActive?: Date }).lastActive = new Date();
-            } else if (accountType === "user") {
+            if (orgRole === "user") {
                 const { checkAndDegradeSubscription } = await import("@/utils/subscription");
                 await checkAndDegradeSubscription(account as any);
             }
-            await account.save();
 
+            let token: string;
             try {
-                await setSessionCookie({
+                token = await setSessionCookie({
                     identifier: account.identifier,
-                    role: accountType as AccountType,
+                    role: orgRole,
                     isOrganization
                 }, isPwa, req);
             } catch (cookieErr) {
@@ -92,13 +94,7 @@ export async function POST(req: NextRequest) {
                 );
             }
 
-            const token = createToken({
-                identifier: account.identifier,
-                role: accountType as AccountType,
-                isOrganization
-            }, isPwa);
-
-            const durationSec = isPwa ? 365 * 24 * 60 * 60 : 7 * 24 * 60 * 60;
+            const durationSec = sessionDurationSeconds(isPwa === true, orgRole);
             const isSecure = shouldSetSecureCookie(req);
 
             const response = NextResponse.json({
@@ -157,7 +153,7 @@ export async function POST(req: NextRequest) {
 
     } catch (error: unknown) {
         console.error("Verify OTP API error:", error);
-        const message = error instanceof Error ? error.message : "Internal server error";
+        const message = "Internal server error";
         return NextResponse.json({ error: message }, { status: 500 });
     }
 }

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { cachedGenerate, getGeminiModel, parseJsonFromModel, promptCacheKey } from "@/utils/gemini";
-import { rateLimit } from "@/utils/rateLimit";
+import { distributedRateLimit as rateLimit } from "@/utils/rateLimit";
 import { getVerifiedSession } from "@/utils/auth";
 
 /** Splits a `data:<mime>;base64,<data>` URL into its parts; falls back to raw base64 input. */
@@ -30,7 +30,7 @@ export async function POST(req: NextRequest) {
 
         const { prompt, sketchDescription, boardSummary, notes, company, role, level, diagramImageBase64, mimeType } =
             await req.json();
-        const rl = rateLimit(`sysdesign:${session.identifier}`, { limit: 20, windowMs: 15 * 60 * 1000 });
+        const rl = await rateLimit(`sysdesign:${session.identifier}`, { limit: 20, windowMs: 15 * 60 * 1000 });
         if (!rl.allowed) {
             return NextResponse.json(
                 { error: `Rate limited. Retry in ${rl.retryAfterSec}s.` },
@@ -110,7 +110,7 @@ Return JSON only:
         });
     } catch (error: unknown) {
         console.error("evaluate-system-design", error);
-        const message = error instanceof Error ? error.message : "Internal error";
+        const message = "Internal error";
         return NextResponse.json({ error: message }, { status: 500 });
     }
 }

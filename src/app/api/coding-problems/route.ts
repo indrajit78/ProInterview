@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { CODING_PROBLEMS, getProblemPublic, progressivePath } from "@/data/codingProblems";
 import { buildFunctionHarness, compareOutputs, normalizeStdout } from "@/utils/codingHarness";
 import { pickAssessmentProblems, mulberry32 } from "@/utils/pickAssessmentProblems";
-import { rateLimit } from "@/utils/rateLimit";
+import { distributedRateLimit as rateLimit } from "@/utils/rateLimit";
 import { getVerifiedSession } from "@/utils/auth";
 
 const PISTON_URL = "https://emkc.org/api/v2/piston/execute";
@@ -83,7 +83,7 @@ export async function POST(req: NextRequest) {
         }
 
         const { problemId, language = "javascript", code } = await req.json();
-        const rl = rateLimit(`coding-grade:${session.identifier}`, { limit: 30, windowMs: 15 * 60 * 1000 });
+        const rl = await rateLimit(`coding-grade:${session.identifier}`, { limit: 30, windowMs: 15 * 60 * 1000 });
         if (!rl.allowed) {
             return NextResponse.json(
                 { error: `Rate limited. Retry in ${rl.retryAfterSec}s.` },
@@ -200,7 +200,7 @@ export async function POST(req: NextRequest) {
             unlockedNext: Boolean(nextId && score >= 70),
         });
     } catch (error: unknown) {
-        const message = error instanceof Error ? error.message : "Internal error";
+        const message = "Internal error";
         return NextResponse.json({ error: message }, { status: 500 });
     }
 }

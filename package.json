@@ -11,23 +11,23 @@
     "@zahid0/piper-tts-web": "^1.0.5",
     "aws-amplify": "^6.20.0",
     "bcryptjs": "^3.0.3",
-    "dompurify": "^3.4.13",
+    "dompurify": "^3.5.2",
     "framer-motion": "^12.0.0",
     "heic2any": "^0.0.4",
     "html2canvas": "^1.4.1",
     "jszip": "^3.10.1",
     "lucide-react": "^0.577.0",
     "marked": "^17.0.6",
-    "mongoose": "^9.9.1",
-    "next": "^16.3.5",
-    "nodemailer": "^9.0.3",
+    "mongoose": "^9.13.6",
+    "next": "^16.5.3",
+    "nodemailer": "^11.2.0",
     "pdf-parse": "1.1.1",
     "razorpay": "^2.9.6",
     "react": "^19.2.4",
     "react-dom": "^19.2.4",
     "react-select": "^5.10.2",
     "three": "^0.186.1",
-    "zod": "^3.25.17"
+    "zod": "^4.6.7"
   },
   "scripts": {
     "dev": "next dev",
@@ -58,8 +58,8 @@
     "postcss": "^8.5.8",
     "tailwindcss": "^4.2.1",
     "typescript": "^5.9.3",
-    "vite": "^7.3.6",
-    "vitest": "^3.2.4",
+    "vite": "^7.3.8",
+    "vitest": "^5.1.2",
     "yaml": "^2.9.0"
   },
   "overrides": {
@@ -68,5 +68,10 @@
   },
   "workspaces": [
     "amplify"
-  ]
+  ],
+  "engines": {
+    "node": ">=24.0.0 <25",
+    "npm": ">=11.0.0 <12"
+  },
+  "packageManager": "npm@11.21.3"
 }

@@ -1,3 +1,5 @@
+import { wipeUserOwnedData } from "@/utils/userDataWipe";
+import { revokeAccountSessions } from "@/utils/sessionRegistry";
 import { NextRequest, NextResponse } from "next/server";
 import connectDB from "@/utils/db";
 import OrgAdmin from "@/models/OrgAdmin";
@@ -35,7 +37,7 @@ export async function GET(req: NextRequest) {
 
         return NextResponse.json({ success: true, employees });
     } catch (error: any) {
-        return NextResponse.json({ error: error.message }, { status: 500 });
+        return NextResponse.json({ error: "Internal server error" }, { status: 500 });
     }
 }
 
@@ -93,7 +95,7 @@ export async function POST(req: NextRequest) {
         });
     } catch (error: any) {
         console.error("Add employee error:", error);
-        return NextResponse.json({ error: error.message || "Internal server error" }, { status: 500 });
+        return NextResponse.json({ error: "Internal server error" }, { status: 500 });
     }
 }
 
@@ -115,13 +117,16 @@ export async function DELETE(req: NextRequest) {
             return NextResponse.json({ error: "Unauthorized access." }, { status: 403 });
         }
 
-        const deleted = await OrgEmployee.findOneAndDelete({ identifier, adminId });
+        const deleted = await OrgEmployee.findOne({ identifier, adminId });
         if (!deleted) {
             return NextResponse.json({ error: "Employee not found or not under this admin." }, { status: 404 });
         }
 
+        await wipeUserOwnedData(identifier,String(deleted._id));
+        await revokeAccountSessions(identifier,"employee");
+        await OrgEmployee.deleteOne({_id:deleted._id,adminId});
         return NextResponse.json({ success: true, message: "Employee removed successfully." });
     } catch (error: any) {
-        return NextResponse.json({ error: error.message }, { status: 500 });
+        return NextResponse.json({ error: "Internal server error" }, { status: 500 });
     }
 }

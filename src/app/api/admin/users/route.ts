@@ -1,3 +1,5 @@
+import { wipeUserOwnedData } from "@/utils/userDataWipe";
+import { revokeAccountSessions } from "@/utils/sessionRegistry";
 import { NextRequest, NextResponse } from "next/server";
 import connectDB from "@/utils/db";
 import User from "@/models/User";
@@ -46,7 +48,7 @@ export async function POST(req: NextRequest) {
         });
     } catch (error: any) {
         console.error("Admin user verify error:", error);
-        return NextResponse.json({ error: error.message || "Internal server error" }, { status: 500 });
+        return NextResponse.json({ error: "Internal server error" }, { status: 500 });
     }
 }
 
@@ -68,13 +70,15 @@ export async function DELETE(req: NextRequest) {
             return NextResponse.json({ error: "Unauthorized access." }, { status: 403 });
         }
 
-        const deletedUser = await User.findOneAndDelete({ identifier });
+        const deletedUser = await User.findOne({ identifier });
         if (!deletedUser) {
             return NextResponse.json({ error: "User not found." }, { status: 404 });
         }
 
         // Also delete profile details if they exist
-        await ProfileData.findOneAndDelete({ identifier });
+        await wipeUserOwnedData(identifier,String(deletedUser._id));
+        await revokeAccountSessions(identifier,"user");
+        await User.deleteOne({_id:deletedUser._id});
 
         return NextResponse.json({
             success: true,
@@ -82,6 +86,6 @@ export async function DELETE(req: NextRequest) {
         });
     } catch (error: any) {
         console.error("Admin user delete error:", error);
-        return NextResponse.json({ error: error.message || "Internal server error" }, { status: 500 });
+        return NextResponse.json({ error: "Internal server error" }, { status: 500 });
     }
 }

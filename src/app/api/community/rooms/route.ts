@@ -14,7 +14,7 @@ import {
     memSeedChannels,
     memUpsertDm,
 } from "@/utils/communityStore";
-import { rateLimit } from "@/utils/rateLimit";
+import { distributedRateLimit as rateLimit } from "@/utils/rateLimit";
 import User from "@/models/User";
 import { isS3Configured, s3GetRooms, s3UpsertDm } from "@/utils/s3Community";
 
@@ -112,7 +112,7 @@ export async function GET(req: NextRequest) {
             });
         }
     } catch (error: unknown) {
-        const message = error instanceof Error ? error.message : "Failed to load rooms";
+        const message = "Failed to load rooms";
         return NextResponse.json({ error: message }, { status: 500 });
     }
 }
@@ -125,7 +125,7 @@ export async function POST(req: NextRequest) {
             return NextResponse.json({ error: "Sign in to start a direct message." }, { status: 401 });
         }
 
-        const rl = rateLimit(`community-dm:${session.identifier}`, { limit: 20, windowMs: 15 * 60 * 1000 });
+        const rl = await rateLimit(`community-dm:${session.identifier}`, { limit: 20, windowMs: 15 * 60 * 1000 });
         if (!rl.allowed) {
             return NextResponse.json(
                 { error: `Too many DM opens. Retry in ${rl.retryAfterSec}s.` },
@@ -210,7 +210,7 @@ export async function POST(req: NextRequest) {
             return NextResponse.json({ room: publicRoom(room), source: "memory" });
         }
     } catch (error: unknown) {
-        const message = error instanceof Error ? error.message : "Failed to open DM";
+        const message = "Failed to open DM";
         return NextResponse.json({ error: message }, { status: 500 });
     }
 }

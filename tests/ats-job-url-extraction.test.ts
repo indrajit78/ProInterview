@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+vi.mock("node:dns/promises",()=>({lookup:vi.fn(async (host:string)=>host==="example.com"?[{address:"93.184.216.34",family:4}]:[{address:"127.0.0.1",family:4}])}));
 import { isSafeUrl } from "../src/utils/ssrf";
 import { formatAndAlignJobDescription, htmlToCleanText } from "../src/utils/formatJobDescription";
 

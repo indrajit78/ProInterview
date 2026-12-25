@@ -63,7 +63,7 @@ export async function GET(req: NextRequest) {
         });
     } catch (error: any) {
         console.error("GET /api/admin/cleanup-uploads error:", error);
-        return NextResponse.json({ error: error.message || "Failed to list uploads" }, { status: 500 });
+        return NextResponse.json({ error: "Failed to list uploads" }, { status: 500 });
     }
 }
 
@@ -111,6 +111,6 @@ export async function POST(req: NextRequest) {
         });
     } catch (error: any) {
         console.error("POST /api/admin/cleanup-uploads error:", error);
-        return NextResponse.json({ error: error.message || "Failed to delete uploads" }, { status: 500 });
+        return NextResponse.json({ error: "Failed to delete uploads" }, { status: 500 });
     }
 }

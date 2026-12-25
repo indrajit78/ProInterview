@@ -45,6 +45,7 @@ export async function POST(req: NextRequest) {
             type: "email",
             isVerified: false,
             subscriptionPlan: "Enterprise Tier",
+            otpPurpose: "register",
             otpCode: hashedOtp,
             otpExpires: otpExpiry(ADMIN_OTP_TTL_MS)
         });
@@ -60,7 +61,7 @@ export async function POST(req: NextRequest) {
         });
     } catch (error: unknown) {
         console.error("Create admin error:", error);
-        const message = error instanceof Error ? error.message : "Internal server error";
+        const message = "Internal server error";
         return NextResponse.json({ error: message }, { status: 500 });
     }
 }

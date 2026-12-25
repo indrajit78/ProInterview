@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { generateWithFallback, parseJsonFromModel, promptCacheKey } from "@/utils/gemini";
-import { rateLimit } from "@/utils/rateLimit";
+import { distributedRateLimit as rateLimit } from "@/utils/rateLimit";
 import { getVerifiedSession } from "@/utils/auth";
 import { computeDeterministicAts, validateAiAtsClaims, type DeterministicAtsResult } from "@/utils/atsEngine";
 
@@ -60,7 +60,7 @@ export async function POST(req: NextRequest) {
         }
 
         // Rate limiting check
-        const rl = rateLimit(`ats:${session.identifier}`, { limit: 25, windowMs: 15 * 60 * 1000 });
+        const rl = await rateLimit(`ats:${session.identifier}`, { limit: 25, windowMs: 15 * 60 * 1000 });
         if (!rl.allowed) {
             console.log("[ATS Match API] Rate limited. Returning verified deterministic result.");
             return NextResponse.json(deterministicResult);
