@@ -3,14 +3,20 @@ backend:
   phases:
     build:
       commands:
-        - npm install
+        - nvm install
+        - nvm use
+        - npm install --global npm@11.21.3 --no-audit --no-fund
+        - npm ci --include=dev
         - npx --yes --package=aws-cdk cdk bootstrap aws://984174955449/ap-south-1
         - npx ampx pipeline-deploy --branch $AWS_BRANCH --app-id $AWS_APP_ID
 frontend:
   phases:
     preBuild:
       commands:
-        - npm install
+        - nvm install
+        - nvm use
+        - npm install --global npm@11.21.3 --no-audit --no-fund
+        - npm ci --include=dev
         # Create .env.production to inject variables into Next.js build environment
         - echo "GEMINI_API_KEY=${GEMINI_API_KEY}" >> .env.production
         - echo "SARVAM_API_KEY=${SARVAM_API_KEY}" >> .env.production

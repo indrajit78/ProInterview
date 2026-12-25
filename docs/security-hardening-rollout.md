@@ -21,3 +21,9 @@ Back up the database and S3 first. Do not roll back to a vulnerable payment or a
 ## Dependency upgrades
 
 The production lockfile audit initially reported 12 known vulnerable packages (3 critical, 7 high, 2 moderate). The refreshed production lockfile reports zero findings at the time of review. It upgrades Next.js, Mongoose/MongoDB, DOMPurify and transitive dependencies. Nodemailer and Zod required major-version changes; verify SMTP/TLS delivery, OTP mail, and schema validation in staging. A clean advisory audit is not a comprehensive security guarantee.
+
+## Reproducible CI and Amplify builds
+
+The initial hardening lockfile omitted the actual `amplify` workspace, which made `npm ci` fail on GitHub. The regenerated lockfile now includes every workspace. Use Node 24 (see `.nvmrc`) and npm 11.21.3; both CI and Amplify install the locked dependency graph, including development tools.
+
+Amplify backend/CDK packages are infrastructure build dependencies, not Next.js runtime dependencies. The complete workspace audit identified 46 vulnerable dependency entries (4 critical, 37 high, 5 moderate) in the development/infrastructure graph at the time of the review. They remain unresolved: the automated forced fix proposes an incompatible backend downgrade. CI reports the full audit separately while keeping the application runtime audit blocking. Do not interpret a clean runtime audit or successful CI as clearance to deploy privileged infrastructure. Review and remediate these development-tool advisories before production deployment; use a separate staging environment and least-privilege build roles.
