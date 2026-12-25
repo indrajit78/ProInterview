@@ -4,7 +4,7 @@ export function assertArchiveSize(zip: JSZip) {
 }
 export async function readArchiveEntry(entry: JSZip.JSZipObject, maxBytes = 1_000_000): Promise<string> {
     return new Promise((resolve,reject) => {
-        const stream = (entry as unknown as { internalStream(type: string): JSZip.JSZipObject extends never ? never : any }).internalStream("uint8array");
+        const stream = (entry as unknown as { internalStream(type: string): any }).internalStream("uint8array");
         const chunks:Buffer[]=[]; let size=0;
         stream.on("data",(chunk:Uint8Array)=>{
             size+=chunk.byteLength;

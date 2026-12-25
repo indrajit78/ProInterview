@@ -39,8 +39,7 @@ export async function GET(_req: NextRequest) {
         return NextResponse.json(enriched);
     } catch (error: any) {
         return NextResponse.json(
-            { error: error?.message || "Failed to list folders" },
-            { status: 500 }
+            { error: "Failed to list folders" }, { status: 500 }
         );
     }
 }

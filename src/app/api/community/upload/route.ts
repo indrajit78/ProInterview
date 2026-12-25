@@ -1,3 +1,7 @@
+import { assertRoomAccess } from "@/utils/communityAccess";
+import { uniqueUploadKey } from "@/utils/storageKeys";
+import { MEDIA_TYPES } from "@/utils/communityAttachments";
+import { presencePublicId } from "@/utils/community";
 import { NextRequest, NextResponse } from "next/server";
 import { getVerifiedSession } from "@/utils/auth";
 import { distributedRateLimit as rateLimit } from "@/utils/rateLimit";
@@ -33,6 +37,9 @@ export async function POST(req: NextRequest) {
         }
 
         const cleanRoomSlug = String(roomSlug || "general").trim().toLowerCase();
+        const access = await assertRoomAccess(cleanRoomSlug,session.identifier);
+        if(!access.ok && cleanRoomSlug!=="feedback")return NextResponse.json({error:access.error},{status:access.status});
+        if(!MEDIA_TYPES.has(file.type))return NextResponse.json({error:"Unsupported media type"},{status:400});
         const isImage = file.type.startsWith("image/");
         const isVideo = file.type.startsWith("video/");
 
@@ -47,7 +54,7 @@ export async function POST(req: NextRequest) {
 
         // File size validation
         if (isImage && file.size > MAX_IMAGE_SIZE) {
-            return NextResponse.json({ error: "Image exceeds 5MB size limit." }, { status: 413 });
+            return NextResponse.json({ error: "Image exceeds 10MB size limit." }, { status: 413 });
         }
         if (isVideo && file.size > MAX_VIDEO_SIZE) {
             return NextResponse.json({ error: "Video exceeds 15MB size limit." }, { status: 413 });
@@ -58,18 +65,17 @@ export async function POST(req: NextRequest) {
 
         // 1. S3 Storage Flow
         if (isS3Configured()) {
-            const prefix = cleanRoomSlug === "feedback" ? "feedback/" : "community/";
-            const safeUser = session.identifier.replace(/[^a-zA-Z0-9._-]+/g, "_").slice(0, 80);
-            const safeFileName = file.name.replace(/[^a-zA-Z0-9._-]+/g, "_").slice(0, 80);
-            const key = `${prefix}${safeUser}/${Date.now()}_${safeFileName}`;
+            const prefix = cleanRoomSlug === "feedback" ? "feedback" : "community";
+            const key = uniqueUploadKey(prefix, session.accountId, file.name);
 
             const result = await uploadBuffer({
                 key,
                 body: buffer,
                 contentType: file.type || "application/octet-stream",
                 metadata: {
-                    uploader: session.identifier.slice(0, 100),
-                    originalName: file.name.slice(0, 100),
+                    uploader: presencePublicId(session.identifier),
+                    accountId: session.accountId,
+                    
                     roomSlug: cleanRoomSlug,
                 },
             });
@@ -83,6 +89,7 @@ export async function POST(req: NextRequest) {
         }
 
         // 2. Base64 Fallback Flow
+        if (buffer.length > 1_400_000) return NextResponse.json({error:"Storage unavailable for large uploads"},{status:503});
         const base64Data = buffer.toString("base64");
         const base64Url = `data:${file.type};base64,${base64Data}`;
 
@@ -94,7 +101,7 @@ export async function POST(req: NextRequest) {
 
     } catch (error: unknown) {
         console.error("Community file upload failed:", error);
-        const message = error instanceof Error ? error.message : "Failed to process upload";
+        const message = "Failed to process upload";
         return NextResponse.json({ error: message }, { status: 500 });
     }
 }

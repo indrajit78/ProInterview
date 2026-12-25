@@ -1,3 +1,4 @@
+import { effectivePlan } from "@/utils/paymentSecurity";
 import { IUser } from "@/models/User";
 
 /**
@@ -7,16 +8,13 @@ import { IUser } from "@/models/User";
 export async function checkAndDegradeSubscription(user: IUser): Promise<boolean> {
     if (!user || user.subscriptionPlan === "Free Tier") return false;
 
-    if (user.subscriptionExpiresAt) {
-        const expiry = new Date(user.subscriptionExpiresAt);
-        if (new Date() > expiry) {
+    if (effectivePlan(user) === "Free Tier") {
             user.subscriptionPlan = "Free Tier";
             user.billingCycle = null;
             user.subscriptionStartedAt = null;
             user.subscriptionExpiresAt = null;
             await user.save();
             return true;
-        }
     }
     return false;
 }

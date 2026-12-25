@@ -29,8 +29,7 @@ export async function GET(req: NextRequest) {
         }
     } catch (error: any) {
         return NextResponse.json(
-            { error: error?.message || "Failed to load chapter content" },
-            { status: 500 }
+            { error: "Failed to load chapter content" }, { status: 500 }
         );
     }
 }
@@ -62,8 +61,7 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ success: true, key, pages });
     } catch (error: any) {
         return NextResponse.json(
-            { error: error?.message || "Failed to save chapter content" },
-            { status: 500 }
+            { error: "Failed to save chapter content" }, { status: 500 }
         );
     }
 }

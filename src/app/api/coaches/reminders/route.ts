@@ -72,7 +72,7 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ success: true, scanned: candidates.length, remindersSent });
     } catch (error: unknown) {
         console.error("coaches reminders POST error:", error);
-        const message = error instanceof Error ? error.message : "Failed to send reminders";
+        const message = "Failed to send reminders";
         return NextResponse.json({ error: message }, { status: 500 });
     }
 }

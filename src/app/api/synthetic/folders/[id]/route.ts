@@ -159,8 +159,7 @@ export async function DELETE(req: NextRequest, ctx: Ctx) {
         });
     } catch (error: any) {
         return NextResponse.json(
-            { error: error?.message || "Failed to delete folder" },
-            { status: 500 }
+            { error: "Failed to delete folder" }, { status: 500 }
         );
     }
 }

@@ -160,6 +160,6 @@ ${ANTI_LEAK_SUFFIX}`;
                 message: "[MODE:CHAT] I’m having trouble reaching the interview engine right now. Please try again shortly."
             });
         }
-        return NextResponse.json({ error: error.message || "Failed to generate AI response" }, { status: 500 });
+        return NextResponse.json({ error: "Failed to generate AI response" }, { status: 500 });
     }
 }

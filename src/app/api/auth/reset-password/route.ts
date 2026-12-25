@@ -66,14 +66,14 @@ export async function POST(req: NextRequest) {
             return NextResponse.json({ error: "Verification code has expired. Please request a new one." }, { status: 400 });
         }
 
-        const otpValid = account.otpPurpose === "forgot-password" && await verifyOtp(otp, account.otpCode);
+        const otpValid = account.otpPurpose === "forgot_password" && await verifyOtp(otp, account.otpCode);
         if (!otpValid) {
             return NextResponse.json({ error: "Invalid verification code for password reset." }, { status: 400 });
         }
 
         const hash = await bcryptjs.hash(newPassword, 10);
         await revokeAccountSessions(account.identifier, accountType);
-        const consumed = await Model.updateOne({ _id: account._id, otpCode: account.otpCode, otpPurpose: "forgot-password", otpExpires: { $gt: new Date() } },
+        const consumed = await Model.updateOne({ _id: account._id, otpCode: account.otpCode, otpPurpose: "forgot_password", otpExpires: { $gt: new Date() } },
             { $set: { password: hash, isVerified: true }, $unset: { otpCode: "", otpExpires: "", otpPurpose: "" } });
         if (!consumed.modifiedCount) return NextResponse.json({ error: "Verification code expired or already used." }, { status: 400 });
 
@@ -84,7 +84,7 @@ export async function POST(req: NextRequest) {
 
     } catch (error: unknown) {
         console.error("Reset password API error:", error);
-        const message = error instanceof Error ? error.message : "Internal server error";
+        const message = "Internal server error";
         return NextResponse.json({ error: message }, { status: 500 });
     }
 }

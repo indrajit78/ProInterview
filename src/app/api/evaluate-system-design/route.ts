@@ -110,7 +110,7 @@ Return JSON only:
         });
     } catch (error: unknown) {
         console.error("evaluate-system-design", error);
-        const message = error instanceof Error ? error.message : "Internal error";
+        const message = "Internal error";
         return NextResponse.json({ error: message }, { status: 500 });
     }
 }

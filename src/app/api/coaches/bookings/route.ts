@@ -27,7 +27,7 @@ export async function GET(req: NextRequest) {
         return NextResponse.json({ bookings });
     } catch (error: unknown) {
         console.error("coach bookings GET error:", error);
-        const message = error instanceof Error ? error.message : "Failed to load bookings";
+        const message = "Failed to load bookings";
         return NextResponse.json({ error: message }, { status: 500 });
     }
 }
@@ -127,7 +127,7 @@ export async function PATCH(req: NextRequest) {
         return await cancelOwnBooking(req);
     } catch (error: unknown) {
         console.error("coach bookings PATCH error:", error);
-        const message = error instanceof Error ? error.message : "Failed to cancel booking";
+        const message = "Failed to cancel booking";
         return NextResponse.json({ error: message }, { status: 500 });
     }
 }
@@ -138,7 +138,7 @@ export async function DELETE(req: NextRequest) {
         return await cancelOwnBooking(req);
     } catch (error: unknown) {
         console.error("coach bookings DELETE error:", error);
-        const message = error instanceof Error ? error.message : "Failed to cancel booking";
+        const message = "Failed to cancel booking";
         return NextResponse.json({ error: message }, { status: 500 });
     }
 }

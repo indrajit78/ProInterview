@@ -1,3 +1,4 @@
+import { getVerifiedSession } from "@/utils/auth";
 import { NextRequest, NextResponse } from "next/server";
 import { cachedGenerate, parseJsonFromModel, promptCacheKey } from "@/utils/gemini";
 import { distributedRateLimit as rateLimit } from "@/utils/rateLimit";
@@ -338,6 +339,8 @@ export async function POST(req: NextRequest) {
     try {
         const body = await req.json().catch(() => ({}));
         const resumeText = String(body.resumeText || "").trim();
+        if(resumeText.length>50000)return NextResponse.json({error:"Resume too large"},{status:413});
+        const session=await getVerifiedSession(req);
         let location = String(body.location || "").trim();
         const filter = String(body.experienceFilter || "all").trim();
         const jobSearchQuery = String(body.jobSearchQuery || "").trim();
@@ -358,7 +361,7 @@ export async function POST(req: NextRequest) {
             );
         }
 
-        const rl = await rateLimit(`jobs-match:${req.headers.get("x-forwarded-for") || "anon"}`, {
+        const rl = await rateLimit(`jobs-match:${session?.accountId || "guest"}`, {
             limit: 25,
             windowMs: 15 * 60 * 1000,
         });
@@ -367,7 +370,7 @@ export async function POST(req: NextRequest) {
         const heuristic = extractResumeProfileHeuristic(resumeText);
 
         // 2. Gemini Enrichment (if configured)
-        const profile = await enrichProfileWithGemini(resumeText, heuristic);
+        const profile = rl.allowed && session ? await enrichProfileWithGemini(resumeText, heuristic) : heuristic;
 
         let jobs: MatchedJob[] = [];
         let liveResult: { queries: string[]; sourcesTried: string[]; jobs?: MatchedJob[] } = {
@@ -375,7 +378,7 @@ export async function POST(req: NextRequest) {
             sourcesTried: [],
         };
 
-        if (rl.allowed) {
+        if (rl.allowed && session) {
             try {
                 liveResult = await searchMatchingJobs(profile, location, filter, jobSearchQuery);
                 jobs = liveResult.jobs || [];
@@ -396,7 +399,7 @@ export async function POST(req: NextRequest) {
             profile,
             queries: liveResult.queries || [],
             sourcesTried: liveResult.sourcesTried || ["Curated Job Database"],
-            usedFallback: true,
+            usedFallback: fallback.length > 0 || !liveResult.jobs?.length,
             webSearches: webSearchUrls(profile, location, jobSearchQuery),
             location,
         });

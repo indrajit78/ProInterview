@@ -20,8 +20,7 @@ export async function GET() {
         });
     } catch (error: any) {
         return NextResponse.json(
-            { error: error?.message || "Storage health check failed" },
-            { status: 500 }
+            { error: "Storage health check failed" }, { status: 500 }
         );
     }
 }

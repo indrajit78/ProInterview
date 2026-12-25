@@ -14,7 +14,7 @@ export interface IOrgEmployee extends Document {
     lastActive: Date;
     createdAt: Date;
     updatedAt: Date;
-    otpPurpose?: "login" | "register" | "forgot-password";
+    otpPurpose?: "login" | "register" | "forgot_password";
     otpCode?: string;
     otpExpires?: Date;
 }
@@ -32,7 +32,7 @@ const OrgEmployeeSchema: Schema<IOrgEmployee> = new Schema(
         isVerified: { type: Boolean, default: false },
         isOnline: { type: Boolean, default: false },
         lastActive: { type: Date, default: Date.now },
-        otpPurpose: { type: String, enum: ["login", "register", "forgot-password"] },
+        otpPurpose: { type: String, enum: ["login", "register", "forgot_password"] },
         otpCode: { type: String },
         otpExpires: { type: Date },
     },

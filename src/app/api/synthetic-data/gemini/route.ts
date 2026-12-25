@@ -240,14 +240,13 @@ export async function POST(req: NextRequest) {
     }
 
     return NextResponse.json(
-      { error: lastErrorMsg || "All candidate Gemini models failed to generate content." },
+      { error: "All candidate Gemini models failed to generate content." },
       { status: 502 }
     );
   } catch (error: any) {
     console.error("Synthetic data Gemini proxy failed:", error);
     return NextResponse.json(
-      { error: error?.message || "Failed to process Gemini synthetic data request" },
-      { status: 500 }
+      { error: "Failed to process Gemini synthetic data request" }, { status: 500 }
     );
   }
 }

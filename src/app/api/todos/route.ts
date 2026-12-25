@@ -75,7 +75,7 @@ export async function GET(req: NextRequest) {
         return NextResponse.json({ todos, today });
     } catch (error: unknown) {
         console.error("GET /api/todos error:", error);
-        const message = error instanceof Error ? error.message : "Failed to load todos";
+        const message = "Failed to load todos";
         return NextResponse.json({ error: message }, { status: 500 });
     }
 }
@@ -136,7 +136,7 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ success: true, todo: newTodo }, { status: 201 });
     } catch (error: unknown) {
         console.error("POST /api/todos error:", error);
-        const message = error instanceof Error ? error.message : "Failed to create todo";
+        const message = "Failed to create todo";
         return NextResponse.json({ error: message }, { status: 500 });
     }
 }
@@ -200,7 +200,7 @@ export async function PATCH(req: NextRequest) {
         return NextResponse.json({ success: true, todo: updated });
     } catch (error: unknown) {
         console.error("PATCH /api/todos error:", error);
-        const message = error instanceof Error ? error.message : "Failed to update todo";
+        const message = "Failed to update todo";
         return NextResponse.json({ error: message }, { status: 500 });
     }
 }
@@ -244,7 +244,7 @@ export async function DELETE(req: NextRequest) {
         return NextResponse.json({ error: "Task ID or all=1 required." }, { status: 400 });
     } catch (error: unknown) {
         console.error("DELETE /api/todos error:", error);
-        const message = error instanceof Error ? error.message : "Failed to delete todo";
+        const message = "Failed to delete todo";
         return NextResponse.json({ error: message }, { status: 500 });
     }
 }

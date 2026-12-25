@@ -64,6 +64,8 @@ export async function POST(req: NextRequest) {
 
         const body = await req.json();
         const prefix = body?.prefix as S3Prefix;
+        const contentLength = body?.size;
+        if(!Number.isSafeInteger(contentLength) || contentLength <= 0 || contentLength > 15_000_000) return NextResponse.json({error:"Upload must be between 1 byte and 15 MB"},{status:413});
         const filename = typeof body?.filename === "string" ? body.filename : "file";
         const contentType =
             typeof body?.contentType === "string" ? body.contentType : "application/octet-stream";
@@ -80,7 +82,7 @@ export async function POST(req: NextRequest) {
         }
 
         const key = buildObjectKey(prefix, session.accountId, filename);
-        const signed = await createPresignedUploadUrl({ key, contentType });
+        const signed = await createPresignedUploadUrl({ key, contentType, contentLength });
 
         return NextResponse.json({
             configured: true,

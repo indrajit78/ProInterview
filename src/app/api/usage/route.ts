@@ -38,7 +38,7 @@ export async function GET(req: NextRequest) {
         });
     } catch (error: unknown) {
         console.error("usage GET error:", error);
-        const message = error instanceof Error ? error.message : "Failed to load usage";
+        const message = "Failed to load usage";
         return NextResponse.json({ error: message }, { status: 500 });
     }
 }

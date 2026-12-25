@@ -80,8 +80,7 @@ export async function GET() {
         return NextResponse.json({ configs });
     } catch (error: any) {
         return NextResponse.json(
-            { error: error?.message || "Failed to load tier feature configurations" },
-            { status: 500 }
+            { error: "Failed to load tier feature configurations" }, { status: 500 }
         );
     }
 }
@@ -117,8 +116,7 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ success: true });
     } catch (error: any) {
         return NextResponse.json(
-            { error: error?.message || "Failed to update tier feature configurations" },
-            { status: 500 }
+            { error: "Failed to update tier feature configurations" }, { status: 500 }
         );
     }
 }

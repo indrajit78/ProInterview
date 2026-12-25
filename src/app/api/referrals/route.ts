@@ -115,7 +115,7 @@ export async function POST(req: NextRequest) {
         // Do not leak ownerIdentifier (PII) to redeemers.
         return NextResponse.json({ success: true, uses: ref.uses, creditsAwarded });
     } catch (error: unknown) {
-        const message = error instanceof Error ? error.message : "Internal error";
+        const message = "Internal error";
         return NextResponse.json({ error: message }, { status: 500 });
     }
 }

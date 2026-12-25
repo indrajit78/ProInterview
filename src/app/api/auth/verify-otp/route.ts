@@ -35,7 +35,7 @@ export async function POST(req: NextRequest) {
             isPwa?: boolean;
         };
 
-        if (typeof identifier !== "string" || !identifier.trim() || identifier.length > 254 || typeof otp !== "string" || !/^\d{6}$/.test(otp) || !validAccountType(accountType) || !["login", "register", "forgot-password"].includes(flowType || "")) {
+        if (typeof identifier !== "string" || !identifier.trim() || identifier.length > 254 || typeof otp !== "string" || !/^\d{6}$/.test(otp) || !validAccountType(accountType) || !["login", "register", "forgot_password"].includes(flowType || "")) {
             return NextResponse.json({ error: "Missing required verification fields." }, { status: 400 });
         }
 
@@ -153,7 +153,7 @@ export async function POST(req: NextRequest) {
 
     } catch (error: unknown) {
         console.error("Verify OTP API error:", error);
-        const message = error instanceof Error ? error.message : "Internal server error";
+        const message = "Internal server error";
         return NextResponse.json({ error: message }, { status: 500 });
     }
 }

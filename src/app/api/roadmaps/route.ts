@@ -41,7 +41,7 @@ export async function GET(req: NextRequest) {
         return NextResponse.json(results);
     } catch (error: any) {
         console.error("GET /api/roadmaps error:", error);
-        return NextResponse.json({ error: error.message || "Failed to fetch roadmaps" }, { status: 500 });
+        return NextResponse.json({ error: "Failed to fetch roadmaps" }, { status: 500 });
     }
 }
 
@@ -104,6 +104,6 @@ export async function POST(req: NextRequest) {
         });
     } catch (error: any) {
         console.error("POST /api/roadmaps error:", error);
-        return NextResponse.json({ error: error.message || "Failed to save roadmap" }, { status: 500 });
+        return NextResponse.json({ error: "Failed to save roadmap" }, { status: 500 });
     }
 }

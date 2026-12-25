@@ -75,7 +75,7 @@ ${ANTI_LEAK_SUFFIX}`;
         return NextResponse.json(parseJsonFromModel(raw));
     } catch (error: unknown) {
         console.error("star-coach", error);
-        const message = error instanceof Error ? error.message : "Internal error";
+        const message = "Internal error";
         return NextResponse.json({ error: message }, { status: 500 });
     }
 }

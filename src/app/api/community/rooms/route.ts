@@ -112,7 +112,7 @@ export async function GET(req: NextRequest) {
             });
         }
     } catch (error: unknown) {
-        const message = error instanceof Error ? error.message : "Failed to load rooms";
+        const message = "Failed to load rooms";
         return NextResponse.json({ error: message }, { status: 500 });
     }
 }
@@ -210,7 +210,7 @@ export async function POST(req: NextRequest) {
             return NextResponse.json({ room: publicRoom(room), source: "memory" });
         }
     } catch (error: unknown) {
-        const message = error instanceof Error ? error.message : "Failed to open DM";
+        const message = "Failed to open DM";
         return NextResponse.json({ error: message }, { status: 500 });
     }
 }

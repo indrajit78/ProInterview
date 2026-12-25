@@ -38,7 +38,7 @@ export async function GET(req: NextRequest) {
         });
     } catch (error: unknown) {
         console.error("sync-prep GET error:", error);
-        const message = error instanceof Error ? error.message : "Failed to load prep progress";
+        const message = "Failed to load prep progress";
         return NextResponse.json({ error: message }, { status: 500 });
     }
 }
@@ -70,7 +70,7 @@ export async function POST(req: NextRequest) {
         });
     } catch (error: unknown) {
         console.error("sync-prep POST error:", error);
-        const message = error instanceof Error ? error.message : "Failed to sync prep progress";
+        const message = "Failed to sync prep progress";
         return NextResponse.json({ error: message }, { status: 500 });
     }
 }

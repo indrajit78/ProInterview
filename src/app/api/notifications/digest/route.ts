@@ -67,7 +67,7 @@ export async function POST(req: NextRequest) {
         });
     } catch (error: unknown) {
         console.error("notifications digest POST error:", error);
-        const message = error instanceof Error ? error.message : "Failed to send digest";
+        const message = "Failed to send digest";
         return NextResponse.json({ error: message }, { status: 500 });
     }
 }

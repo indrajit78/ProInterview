@@ -93,6 +93,6 @@ ${sectionPrompt}
         if (section && topic && explanation) {
             return NextResponse.json({ description: generateSectionFallback(section, topic, explanation), isFallback: true });
         }
-        return NextResponse.json({ error: error.message || "Failed to generate resume section" }, { status: 500 });
+        return NextResponse.json({ error: "Failed to generate resume section" }, { status: 500 });
     }
 }

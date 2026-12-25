@@ -16,6 +16,7 @@ export async function uploadFileToS3(
         body: JSON.stringify({
             prefix,
             filename: file.name,
+            size: file.size,
             contentType: file.type || "application/octet-stream",
         }),
     });

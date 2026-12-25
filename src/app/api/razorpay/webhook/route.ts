@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import crypto from "crypto";
 import connectDB from "@/utils/db";
-import CoachBooking from "@/models/CoachBooking";
+import { confirmCoachPayment } from "@/utils/coachPayment";
 import { pushNotification } from "@/utils/usageMeter";
 import { sendCoachEmail, coachBookingEmailHtml } from "@/utils/mailer";
 import { buildGoogleCalendarUrl, nextSlotDate } from "@/utils/googleCalendar";
@@ -11,6 +11,9 @@ export const dynamic = "force-dynamic";
 interface RazorpayPaymentEntity {
     id: string;
     order_id?: string;
+    status?: string;
+    amount?: number;
+    currency?: string;
     notes?: Record<string, string>;
 }
 
@@ -53,27 +56,10 @@ export async function POST(req: NextRequest) {
         }
 
         await connectDB();
-        const bookingId = payment.notes?.bookingId;
-        const query = bookingId
-            ? { bookingId, status: { $ne: "confirmed" as const } }
-            : { razorpayOrderId: payment.order_id, status: { $ne: "confirmed" as const } };
-
-        const booking = await CoachBooking.findOneAndUpdate(
-            query,
-            { status: "confirmed", razorpayPaymentId: payment.id },
-            { returnDocument: 'after' }
-        );
-
-        if (booking) {
-            const slotDate = nextSlotDate(booking.slot);
-            const calendarLink = buildGoogleCalendarUrl({
-                title: `ProInterview session with ${booking.coachName}`,
-                details: `Join via video room: ${booking.meetLink}`,
-                startIso: slotDate.toISOString(),
-            });
-            booking.googleCalendarLink = calendarLink;
-            await booking.save();
-
+        const confirmed=await confirmCoachPayment(payment);
+        if (confirmed?.newlyConfirmed) {
+            const booking=confirmed.booking;
+            const calendarLink=booking.googleCalendarLink || "";
             await pushNotification({
                 userIdentifier: booking.userIdentifier,
                 kind: "coach",
@@ -99,7 +85,7 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ success: true });
     } catch (error: unknown) {
         console.error("razorpay webhook error:", error);
-        const message = error instanceof Error ? error.message : "Webhook processing failed";
+        const message = "Webhook processing failed";
         return NextResponse.json({ error: message }, { status: 500 });
     }
 }

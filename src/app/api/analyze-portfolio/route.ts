@@ -215,6 +215,6 @@ Respond ONLY with a valid JSON block containing the fields "rating" and "feedbac
                 fallback: true,
             });
         }
-        return NextResponse.json({ error: error.message || "Failed to evaluate portfolio" }, { status: 500 });
+        return NextResponse.json({ error: "Failed to evaluate portfolio" }, { status: 500 });
     }
 }

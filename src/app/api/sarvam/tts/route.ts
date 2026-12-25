@@ -65,7 +65,7 @@ export async function POST(req: NextRequest) {
             source: "sarvam",
         });
     } catch (error: unknown) {
-        const message = error instanceof Error ? error.message : "Internal error";
+        const message = "Internal error";
         return NextResponse.json({ error: message }, { status: 500 });
     }
 }

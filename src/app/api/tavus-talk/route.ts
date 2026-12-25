@@ -1,3 +1,4 @@
+import { enforceRateLimit } from "@/utils/http";
 import { NextRequest, NextResponse } from "next/server";
 import { getVerifiedSession } from "@/utils/auth";
 
@@ -8,7 +9,10 @@ export async function POST(req: NextRequest) {
             return NextResponse.json({ error: "Unauthorized access: Please sign in." }, { status: 401 });
         }
 
+        const blocked=await enforceRateLimit("tavus-talk:"+session.accountId,{limit:5,windowMs:3600000},"video synthesis");
+        if(blocked)return blocked;
         const { text } = await req.json();
+        if(typeof text!=="string" || text.length>2000)return NextResponse.json({error:"Invalid text"},{status:400});
         
         const apiKey = process.env.TAVUS_API_KEY;
         if (!apiKey) {
@@ -102,8 +106,7 @@ export async function POST(req: NextRequest) {
     } catch (err: any) {
         console.error("Error in /api/tavus-talk:", err);
         return NextResponse.json(
-            { error: err.message || "An unexpected error occurred during Tavus video generation." },
-            { status: 500 }
+            { error: "An unexpected error occurred during Tavus video generation." }, { status: 500 }
         );
     }
 }

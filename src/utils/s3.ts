@@ -95,6 +95,7 @@ export async function uploadBuffer(opts: {
 export async function createPresignedUploadUrl(opts: {
     key: string;
     contentType: string;
+    contentLength: number;
     expiresInSec?: number;
 }): Promise<{ uploadUrl: string; key: string; bucket: string; publicUrl: string; expiresIn: number }> {
     const bucket = getS3Bucket();
@@ -103,8 +104,9 @@ export async function createPresignedUploadUrl(opts: {
         Bucket: bucket,
         Key: opts.key,
         ContentType: opts.contentType,
+        ContentLength: opts.contentLength,
     });
-    const uploadUrl = await getSignedUrl(getS3Client(), command, { expiresIn });
+    const uploadUrl = await getSignedUrl(getS3Client(), command, { expiresIn, signableHeaders: new Set(["content-length", "content-type"]) });
     return {
         uploadUrl,
         key: opts.key,

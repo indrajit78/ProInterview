@@ -5,6 +5,9 @@ on:
     branches: [main, "indrajithkr/**"]
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
   test-and-build:
     runs-on: ubuntu-latest
@@ -17,6 +20,8 @@ jobs:
       - run: npm ci
       - name: Unit tests (required gate)
         run: npm test
+      - name: Dependency vulnerability audit
+        run: npm audit --audit-level=high --omit=dev
       - name: Lint (non-blocking while pre-existing issues are paid down)
         continue-on-error: true
         run: npm run lint

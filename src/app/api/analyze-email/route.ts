@@ -137,6 +137,6 @@ Do not include any markdown format blocks or notes outside the JSON.`;
         return NextResponse.json(parsedData);
     } catch (error: any) {
         console.error("Email Analysis API Error:", error);
-        return NextResponse.json({ error: error.message || "Failed to analyze email" }, { status: 500 });
+        return NextResponse.json({ error: "Failed to analyze email" }, { status: 500 });
     }
 }

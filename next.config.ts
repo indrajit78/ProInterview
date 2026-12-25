@@ -31,7 +31,7 @@ const securityHeaders = [
         key: "Content-Security-Policy",
         value: [
             "default-src 'self'",
-            "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://*.razorpay.com https://checkout.razorpay.com https://cdn.razorpay.com https://accounts.google.com https://apis.google.com https://unpkg.com https://*.daily.co https://*.dailywebrtc.com https://*.dailywebrtc.net",
+            `script-src 'self' 'unsafe-inline' ${process.env.NODE_ENV === "development" ? "'unsafe-eval'" : "'wasm-unsafe-eval'"} https://*.razorpay.com https://checkout.razorpay.com https://cdn.razorpay.com https://accounts.google.com https://apis.google.com https://unpkg.com https://*.daily.co https://*.dailywebrtc.com https://*.dailywebrtc.net`,
             "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
             "font-src 'self' https://fonts.gstatic.com",
             "img-src 'self' data: blob: https://*.razorpay.com https://cdn.razorpay.com https://*.amazonaws.com https://*.googleusercontent.com https://lh3.googleusercontent.com https://*.daily.co https://*.dailywebrtc.com https://*.dailywebrtc.net",

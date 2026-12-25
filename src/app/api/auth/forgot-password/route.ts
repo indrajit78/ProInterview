@@ -52,7 +52,7 @@ export async function POST(req: NextRequest) {
 
         if (account && account.isVerified) {
             const generatedOtp = generateOtp();
-            account.otpPurpose = "forgot-password";
+            account.otpPurpose = "forgot_password";
             account.otpCode = await hashOtp(generatedOtp);
             account.otpExpires = otpExpiry();
             await account.save();
@@ -71,7 +71,7 @@ export async function POST(req: NextRequest) {
         return NextResponse.json(responseData);
     } catch (error: unknown) {
         console.error("Forgot password API error:", error);
-        const message = error instanceof Error ? error.message : "Internal server error";
+        const message = "Internal server error";
         return NextResponse.json({ error: message }, { status: 500 });
     }
 }

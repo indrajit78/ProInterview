@@ -358,8 +358,7 @@ ${textSlice}`;
     } catch (err: any) {
         console.error("[Job URL Extractor] Unexpected error:", err);
         return NextResponse.json(
-            { error: err?.message || "Failed to process job posting URL. Please paste the text manually." },
-            { status: 500 }
+            { error: "Failed to process job posting URL. Please paste the text manually." }, { status: 500 }
         );
     }
 }

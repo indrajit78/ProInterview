@@ -1,4 +1,5 @@
 import { SavedResumeModel } from "@/models/SavedResume";
+import Resource from "@/models/OwnedProviderResource";
 import { ownerStorageSegment } from "@/utils/storageKeys";
 import connectDB from "@/utils/db";
 import User from "@/models/User";
@@ -46,7 +47,7 @@ export async function wipeUserOwnedData(identifier: string, accountId: string): 
     if (isS3Configured()) {
         if (!(await pingS3()).ok) throw new Error("Storage unavailable; deletion must be retried");
         const safe = ownerStorageSegment(accountId);
-        const prefixes = ["profiles","profile_details","resumes","resume_builder_resumes","interview_history_and_performance_records","sessions","prep-packs","uploads","profile-photos","synthetic","job_applications","community-attachments","feedback"];
+        const prefixes = ["profiles","profile_details","resumes","resume_builder_resumes","interview_history_and_performance_records","sessions","prep-packs","uploads","profile-photos","synthetic","job_applications","community","feedback"];
         for (const prefix of prefixes) await deleteS3Prefix(prefix + "/" + safe + "/");
         const exactKeys = [getS3ProfileKey(accountId),getLegacyS3ProfileKey(accountId),getS3ResumesKey(accountId),getLegacyS3ResumesKey(accountId),getS3SessionsKey(accountId),getLegacyS3SessionsKey(accountId),getS3PrepPacksKey(accountId)];
         await Promise.all(exactKeys.map(key=>deleteObject(key)));
@@ -58,7 +59,7 @@ export async function wipeUserOwnedData(identifier: string, accountId: string): 
     }
     await Promise.all([
         ProfileData.deleteMany({identifier}), CloudSession.deleteMany({identifier}),
-        SavedResumeModel.deleteMany({identifier}), Scorecard.deleteMany({ownerIdentifier:identifier}),
+        SavedResumeModel.deleteMany({identifier}), Resource.deleteMany({accountId}), Scorecard.deleteMany({ownerIdentifier:identifier}),
         Roadmap.deleteMany({userIdentifier:identifier}), JobApplication.deleteMany({identifier}),
         Notification.deleteMany({userIdentifier:identifier}), CommunityMessage.deleteMany({senderId:identifier}),
         Feedback.deleteMany({userIdentifier:identifier}), SyntheticFile.deleteMany({userId:identifier}),
@@ -74,8 +75,15 @@ export async function deleteAccountRecord(
 ): Promise<void> {
     await connectDB();
     if (accountType === "admin") {
+        // Remove each employee’s data before removing the account record.
+        const employees=await OrgEmployee.find({adminId:identifier}).select("_id identifier").lean();
+        for (const employee of employees) {
+            await wipeUserOwnedData(employee.identifier,String(employee._id));
+            const {revokeAccountSessions}=await import("@/utils/sessionRegistry");
+            await revokeAccountSessions(employee.identifier,"employee");
+            await OrgEmployee.deleteOne({_id:employee._id,adminId:identifier});
+        }
         await OrgAdmin.findOneAndDelete({ identifier });
-        await OrgEmployee.deleteMany({ adminId: identifier });
         return;
     }
     if (accountType === "employee") {

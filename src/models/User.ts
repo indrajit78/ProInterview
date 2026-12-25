@@ -13,7 +13,7 @@ export interface IUser extends Document {
     createdAt: Date;
     updatedAt: Date;
     appliedSubscriptionOrders?: string[];
-    otpPurpose?: "login" | "register" | "forgot-password";
+    otpPurpose?: "login" | "register" | "forgot_password";
     otpCode?: string;
     otpExpires?: Date;
 }
@@ -30,7 +30,7 @@ const UserSchema: Schema<IUser> = new Schema(
         subscriptionExpiresAt: { type: Date, default: null },
         isVerified: { type: Boolean, default: false },
         appliedSubscriptionOrders: { type: [String], default: [] },
-        otpPurpose: { type: String, enum: ["login", "register", "forgot-password"] },
+        otpPurpose: { type: String, enum: ["login", "register", "forgot_password"] },
         otpCode: { type: String },
         otpExpires: { type: Date },
     },

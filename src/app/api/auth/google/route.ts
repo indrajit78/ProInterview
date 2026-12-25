@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import connectDB from "@/utils/db";
 import User from "@/models/User";
+import OrgAdmin from "@/models/OrgAdmin";
+import OrgEmployee from "@/models/OrgEmployee";
 import { setSessionCookie, sessionDurationSeconds, shouldSetSecureCookie } from "@/utils/auth";
 import { distributedRateLimit as rateLimit } from "@/utils/rateLimit";
 
@@ -88,6 +90,8 @@ export async function POST(req: NextRequest) {
         // 4. Upsert user in MongoDB so all downstream routes (profile, payments)
         //    can find them by identifier (email). Google users have no password.
         await connectDB();
+        const roles = await Promise.all([OrgAdmin.exists({identifier:email,isVerified:true}).collation({locale:"en",strength:2}),OrgEmployee.exists({identifier:email,isVerified:true}).collation({locale:"en",strength:2})]);
+        if(roles.some(Boolean))return NextResponse.json({error:"Use your organization sign-in method"},{status:409});
         await User.updateOne({ identifier: email, isVerified: { $ne: true } }, { $set: { isVerified: true }, $unset: { password: "", otpCode: "", otpExpires: "", otpPurpose: "" } });
         const user = await User.findOneAndUpdate(
             { identifier: email },
@@ -160,7 +164,7 @@ export async function POST(req: NextRequest) {
 
     } catch (error: any) {
         console.error("Google authentication API error:", error);
-        return NextResponse.json({ error: error.message || "Internal server error" }, { status: 500 });
+        return NextResponse.json({ error: "Internal server error" }, { status: 500 });
     }
 }
 

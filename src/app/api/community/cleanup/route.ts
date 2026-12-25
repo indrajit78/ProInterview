@@ -1,3 +1,5 @@
+import { verifiedCommunityKey } from "@/utils/communityAttachments";
+import { presencePublicId } from "@/utils/community";
 import { NextRequest, NextResponse } from "next/server";
 import { isS3Configured, deleteObject, uploadJSON } from "@/utils/s3";
 import connectDB from "@/utils/db";
@@ -28,16 +30,8 @@ export async function POST(req: NextRequest) {
                 let changed = false;
                 for (const m of rawMessages) {
                     if (m.attachmentUrl && now - Date.parse(m.createdAt) > limitMs) {
-                        const url = m.attachmentUrl;
-                        const keyIndex = url.indexOf("community/") !== -1 ? url.indexOf("community/") : url.indexOf("feedback/");
-                        if (keyIndex !== -1) {
-                            const key = url.substring(keyIndex);
-                            try {
-                                await deleteObject(key);
-                            } catch (s3Err) {
-                                console.warn(`S3 cleanup failed for key ${key}:`, s3Err);
-                            }
-                        }
+                        const key = await verifiedCommunityKey(m.attachmentUrl, roomSlug, presencePublicId(m.senderId));
+                        if (key) await deleteObject(key);
                         m.attachmentUrl = undefined;
                         m.attachmentType = undefined;
                         changed = true;
@@ -63,16 +57,8 @@ export async function POST(req: NextRequest) {
                 if (expiredMsgs.length > 0) {
                     for (const m of expiredMsgs) {
                         if (m.attachmentUrl) {
-                            const url = m.attachmentUrl;
-                            const keyIndex = url.indexOf("community/") !== -1 ? url.indexOf("community/") : url.indexOf("feedback/");
-                            if (keyIndex !== -1) {
-                                const key = url.substring(keyIndex);
-                                try {
-                                    await deleteObject(key);
-                                } catch (s3Err) {
-                                    console.warn(`S3 cleanup failed for key ${key}:`, s3Err);
-                                }
-                            }
+                            const key = await verifiedCommunityKey(m.attachmentUrl, roomSlug, presencePublicId(m.senderId));
+                        if (key) await deleteObject(key);
                         }
                         prunedCount++;
                     }

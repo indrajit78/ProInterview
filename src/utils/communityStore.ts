@@ -29,6 +29,7 @@ export type MemMessage = {
     };
     attachmentUrl?: string;
     attachmentType?: string;
+    likes?: string[];
     createdAt: string;
 };
 
@@ -215,4 +216,11 @@ export function memResetForTests() {
         publicIdIndex: new Map(),
         seeded: false,
     };
+}
+
+export function memToggleLike(roomSlug:string,id:string,user:string) {
+    const message=store().messages.find(m=>m.roomSlug===roomSlug && m.id===id);
+    if(!message)return false;
+    message.likes=message.likes?.includes(user)?message.likes.filter(x=>x!==user):[...(message.likes||[]),user];
+    return true;
 }

@@ -88,7 +88,7 @@ export async function GET(req: NextRequest) {
         return NextResponse.json(apps);
     } catch (error: any) {
         console.error("GET /api/jobs/applications error:", error);
-        return NextResponse.json({ error: error.message || "Failed to load tracked jobs" }, { status: 500 });
+        return NextResponse.json({ error: "Failed to load tracked jobs" }, { status: 500 });
     }
 }
 
@@ -167,7 +167,7 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ success: true, app });
     } catch (error: any) {
         console.error("POST /api/jobs/applications error:", error);
-        return NextResponse.json({ error: error.message || "Failed to update tracked job" }, { status: 500 });
+        return NextResponse.json({ error: "Failed to update tracked job" }, { status: 500 });
     }
 }
 
@@ -209,6 +209,6 @@ export async function DELETE(req: NextRequest) {
         return NextResponse.json({ success: true });
     } catch (error: any) {
         console.error("DELETE /api/jobs/applications error:", error);
-        return NextResponse.json({ error: error.message || "Failed to delete tracked job" }, { status: 500 });
+        return NextResponse.json({ error: "Failed to delete tracked job" }, { status: 500 });
     }
 }
