@@ -27,7 +27,7 @@ export async function POST(req: NextRequest) {
         if(access.source==="s3")success=await s3LikeMessage(roomSlug,messageId,user);
         else if(access.source==="memory")success=memToggleLike(roomSlug,messageId,user);
         else if(mongoose.isValidObjectId(messageId)){
-            const updated=await CommunityMessage.findOneAndUpdate({_id:messageId,roomSlug},[{$set:{likes:{$cond:[{$in:[user,{$ifNull:["$likes",[]]}]},{$setDifference:[{$ifNull:["$likes",[]]},[user]]},{$concatArrays:[{$ifNull:["$likes",[]]},[user]]}]}}}]);
+            const updated=await CommunityMessage.findOneAndUpdate({_id:messageId,roomSlug},[{$set:{likes:{$cond:[{$in:[user,{$ifNull:["$likes",[]]}]},{$setDifference:[{$ifNull:["$likes",[]]},[user]]},{$concatArrays:[{$ifNull:["$likes",[]]},[user]]}]}}}],{updatePipeline:true});
             success=!!updated;
         }
         return NextResponse.json(success?{success:true}:{error:"Message not found"},{status:success?200:404});

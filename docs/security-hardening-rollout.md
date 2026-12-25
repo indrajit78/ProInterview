@@ -17,3 +17,7 @@ This is a security-sensitive change set. Never deploy it directly from an unrevi
 ## Rollback and limitations
 
 Back up the database and S3 first. Do not roll back to a vulnerable payment or authorization path; if migration fails, disable affected write/provider endpoints while reconciling. The fixes are source-level hardening, not proof of absence of all vulnerabilities. A staging end-to-end test and security review are required before merge/deploy. The UI layout is unchanged; authentication expiry, guest budgets, invalid input handling and legacy storage access are intentionally stricter.
+
+## Dependency upgrades
+
+The production lockfile audit initially reported 12 known vulnerable packages (3 critical, 7 high, 2 moderate). The refreshed production lockfile reports zero findings at the time of review. It upgrades Next.js, Mongoose/MongoDB, DOMPurify and transitive dependencies. Nodemailer and Zod required major-version changes; verify SMTP/TLS delivery, OTP mail, and schema validation in staging. A clean advisory audit is not a comprehensive security guarantee.
