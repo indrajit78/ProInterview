@@ -1,3 +1,4 @@
+import { enforceRateLimit } from "@/utils/http";
 import { assertArchiveSize, readArchiveEntry } from "@/utils/zipSafety";
 import { NextRequest, NextResponse } from "next/server";
 import { generateWithFallback } from "@/utils/gemini";
@@ -82,6 +83,8 @@ export async function POST(req: NextRequest) {
             return NextResponse.json({ error: "Unauthorized access: Please sign in." }, { status: 401 });
         }
 
+        const blocked=await enforceRateLimit("portfolio:"+session.accountId,{limit:15,windowMs:3600000},"portfolio analysis");
+        if(blocked)return blocked;
         const formData = await req.formData();
         const github = formData.get("github") as string;
         const linkedin = formData.get("linkedin") as string;
@@ -90,6 +93,7 @@ export async function POST(req: NextRequest) {
         const preferredRoles = formData.get("preferredRoles") as string;
         const isRealisticMode = formData.get("isRealisticMode") === "true";
         const projectFiles = formData.getAll("projectFiles") as File[];
+        if(projectFiles.length>5 || projectFiles.some(file=>!(file instanceof File)||file.size>5*1024*1024))return NextResponse.json({error:"Upload up to five files of 5 MB each"},{status:413});
 
         const resumeText = formData.get("resumeText") as string;
         const hasResume = Boolean(resumeText && resumeText.trim().length > 0);

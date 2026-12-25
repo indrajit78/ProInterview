@@ -30,6 +30,7 @@ import {
     getS3SessionsKey,
     getLegacyS3SessionsKey,
     getS3PrepPacksKey,
+    getS3ScorecardKey,
 } from "@/utils/s3";
 import { redactLogIdentifier } from "@/utils/pii";
 
@@ -51,6 +52,8 @@ export async function wipeUserOwnedData(identifier: string, accountId: string): 
         for (const prefix of prefixes) await deleteS3Prefix(prefix + "/" + safe + "/");
         const exactKeys = [getS3ProfileKey(accountId),getLegacyS3ProfileKey(accountId),getS3ResumesKey(accountId),getLegacyS3ResumesKey(accountId),getS3SessionsKey(accountId),getLegacyS3SessionsKey(accountId),getS3PrepPacksKey(accountId)];
         await Promise.all(exactKeys.map(key=>deleteObject(key)));
+        const scorecards=await Scorecard.find({ownerIdentifier:identifier}).select("shareId").lean();
+        for(const scorecard of scorecards) await deleteObject(getS3ScorecardKey(scorecard.shareId));
         const synthetic = await SyntheticFile.find({userId:identifier}).select("_id s3Key").lean();
         for (const file of synthetic) {
             const key = "synthetic/" + identifier + "/" + String(file._id) + ".json";

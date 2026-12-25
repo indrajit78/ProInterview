@@ -1,3 +1,4 @@
+import { ownerStorageSegment } from "@/utils/storageKeys";
 import { describe, it, expect } from "vitest";
 import {
     getS3ProfileKey,
@@ -12,29 +13,30 @@ import {
 
 describe("offline healing keys", () => {
     const user = "test-user@domain.com";
+    const segment = ownerStorageSegment(user);
 
     it("builds correct profiles key", () => {
-        expect(getS3ProfileKey(user)).toBe("profiles/test-user_domain.com/profile_data.json");
+        expect(getS3ProfileKey(user)).toBe(`profiles/${segment}/profile_data.json`);
     });
 
     it("builds correct legacy profiles key", () => {
-        expect(getLegacyS3ProfileKey(user)).toBe("profile_details/test-user_domain.com/info.json");
+        expect(getLegacyS3ProfileKey(user)).toBe(`profile_details/${segment}/info.json`);
     });
 
     it("builds correct resumes key", () => {
-        expect(getS3ResumesKey(user)).toBe("resumes/test-user_domain.com/saved_resumes.json");
+        expect(getS3ResumesKey(user)).toBe(`resumes/${segment}/saved_resumes.json`);
     });
 
     it("builds correct legacy resumes key", () => {
-        expect(getLegacyS3ResumesKey(user)).toBe("resume_builder_resumes/test-user_domain.com/saved_resumes.json");
+        expect(getLegacyS3ResumesKey(user)).toBe(`resume_builder_resumes/${segment}/saved_resumes.json`);
     });
 
     it("builds correct sessions key", () => {
-        expect(getS3SessionsKey(user)).toBe("interview_history_and_performance_records/test-user_domain.com/session_data.json");
+        expect(getS3SessionsKey(user)).toBe(`interview_history_and_performance_records/${segment}/session_data.json`);
     });
 
     it("builds correct legacy sessions key", () => {
-        expect(getLegacyS3SessionsKey(user)).toBe("sessions/test-user_domain.com/session_data.json");
+        expect(getLegacyS3SessionsKey(user)).toBe(`sessions/${segment}/session_data.json`);
     });
 
     it("builds correct scorecard key", () => {
@@ -42,6 +44,6 @@ describe("offline healing keys", () => {
     });
 
     it("builds correct synthetic files key", () => {
-        expect(getS3SyntheticKey(user, "file456")).toBe("synthetic/test-user_domain.com/file456.json");
+        expect(getS3SyntheticKey(user, "file456")).toBe(`synthetic/${segment}/file456.json`);
     });
 });

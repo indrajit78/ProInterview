@@ -36,6 +36,7 @@ function toHighlights(raw: unknown, summary: string): string[] {
 // Auto-migration helper: reconciles offline MongoDB scorecard cache into S3 and deletes it from MongoDB
 async function migrateMongoScorecardToS3(shareId: string, key: string, s3Data: any): Promise<any> {
     try {
+        if (s3Data?.shareId === shareId) return s3Data;
         await connectDB();
         const doc = await Scorecard.findOne({ shareId }).lean();
         if (doc) {
@@ -56,8 +57,8 @@ async function migrateMongoScorecardToS3(shareId: string, key: string, s3Data: a
                 createdAt: doc.createdAt,
             };
             await uploadJSON(key, payload);
-            await Scorecard.findOneAndDelete({ shareId });
-            console.log("Successfully migrated scorecard to S3 and deleted MongoDB record.");
+            // Retain the ownership index for account deletion.
+            console.log("Successfully copied scorecard to S3 with ownership record retained.");
             return payload;
         }
     } catch (err) {
@@ -95,6 +96,8 @@ export async function POST(req: NextRequest) {
             createdAt: new Date(),
         };
 
+        // Preserve ownership even when S3 is the primary read path.
+        await Scorecard.create(docPayload);
         let savedInS3 = false;
         if (isS3Configured()) {
             const ping = await pingS3();
@@ -105,10 +108,7 @@ export async function POST(req: NextRequest) {
             }
         }
 
-        if (!savedInS3) {
-            // S3 Offline: save in MongoDB scorecard
-            await Scorecard.create(docPayload);
-        }
+
 
         return NextResponse.json({
             success: true,
@@ -129,7 +129,7 @@ export async function GET(req: NextRequest) {
         if (blocked) return blocked;
         const { searchParams } = new URL(req.url);
         const id = searchParams.get("id");
-        if (!id) {
+        if (!id || !/^[a-zA-Z0-9_-]{12}$/.test(id)) {
             return NextResponse.json({ error: "Missing id query parameter" }, { status: 400 });
         }
 
@@ -151,6 +151,7 @@ export async function GET(req: NextRequest) {
             }
         }
 
+        if (scorecardData?.shareId !== id) scorecardData = null;
         if (!scorecardData) {
             const doc = await Scorecard.findOne({ shareId: id }).lean();
             if (!doc) {

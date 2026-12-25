@@ -50,6 +50,7 @@ export async function assertRoomAccess(roomSlug: string, identifier: string): Pr
         }
         return { ok: true, source: "mongo", roomType: room.type };
     } catch {
+        if (process.env.NODE_ENV === "production" && isDmSlug(roomSlug)) return {ok:false,status:503,error:"Direct messages temporarily unavailable"};
         memSeedChannels([...DEFAULT_COMMUNITY_CHANNELS]);
         if (!memCanAccessRoom(roomSlug, identifier)) {
             if (isDmSlug(roomSlug)) {

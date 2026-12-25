@@ -34,6 +34,7 @@ export async function POST(req: NextRequest) {
         const rlKey = session?.identifier || forwarded;
         const blocked = await enforceRateLimit(`interviewer:${rlKey}`, { limit: 40, windowMs: 15 * 60 * 1000 }, "interviews");
         if (blocked) return blocked;
+        if(!session){const guestCap=await enforceRateLimit("interviewer:all-guests",{limit:150,windowMs:60000},"guest interviews");if(guestCap)return guestCap;}
         let userPlan = "Free Tier";
         if (session) {
             try {
